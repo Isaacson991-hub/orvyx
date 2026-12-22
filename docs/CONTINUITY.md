@@ -29,7 +29,7 @@ Quatro arquivos na raiz mantêm o contexto entre sessões:
 
 - Produção publicada: https://orvyx-b20gfr.freebuff.site
 - Preview: https://orvyx-b20gfr-preview.freebuff.site
-- Repositório: https://github.com/Isaacson991-hub/orvyx
+- Repositório: https://github.com/Isaacson991-hub/orvyx — branch `main`, 161 arquivos verificados contra o commit local; CI aprovada.
 - Site ID: `9f65b92f-102b-4d86-bcbc-49e07518df73`
 
 ## Registro de verificação (2026-12-22)
@@ -42,3 +42,4 @@ Quatro arquivos na raiz mantêm o contexto entre sessões:
 - `wrangler dev` (D1 local + segredo): 33/33 verificações do teste de fumaça.
 - Preview público: `/api/health` 200 (D1, schema 1); 33/33 verificações.
 - Produção pública: `/api/health` 200 (D1, schema 1); landing/login 200; 33/33 verificações; `published: true`; D1 `DB` e `ORVYX_ENCRYPTION_KEY` presentes.
+- Repositório remoto: árvore `main` sem truncamento, 161 blobs com caminhos e SHAs idênticos ao commit local; CI do GitHub Actions aprovada.

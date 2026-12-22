@@ -12,7 +12,7 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 | 6. Interface | [x] | Design system, PWA, landing, auth, dashboard, chat, agentes, projetos, fios, memória, provedores, configurações. |
 | 7. Integração | [x] | Rotas de API e ligação completa interface ↔ backend. |
 | 8. Testes | [x] | 45 testes Vitest, 33 verificações de fumaça HTTP em local, Workers local, preview e produção, typecheck, lint e build. |
-| 9. GitHub | [~] | Código pronto; commit e push para `main` em `NEXT_ACTION.md`. |
+| 9. GitHub | [x] | Código enviado para `main`, árvore remota verificada (161 arquivos idênticos) e CI aprovada. |
 | 10. Publicação | [x] | D1 em preview/produção, build OpenNext 1.20.12, deploy, segredo, produção publicada e validada. |
 | 11. Validação final | [x] | Produção testada ponta a ponta; documentação e relatório final. |
 
@@ -25,7 +25,7 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 - [x] Publicação em produção com D1 e segredo.
 - [x] Teste de fumaça 33/33 em produção.
 - [x] Documentação técnica completa e workflow de CI.
-- [ ] Push final no GitHub com código verificado (em andamento).
+- [x] Push final no GitHub com código verificado (161 arquivos, zero divergências, CI aprovada).
 
 ## Próximos passos possíveis (não solicitados nesta entrega)
 
