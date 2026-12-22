@@ -40,8 +40,18 @@
 - Documentação final criada: `README.md`, `LICENSE` (MIT), `docs/ARCHITECTURE.md`, `INSTALL.md`, `API.md`, `LOCAL_ENGINE.md`, `AGENTS.md`, `DEPLOY.md`, `SECURITY.md`, `DESIGN_SYSTEM.md`, `CONTINUITY.md`; workflow `.github/workflows/ci.yml`.
 - Arquivos de continuidade atualizados para o estado final.
 
+## 2026-12-22 (UTC) — Sessão 3 (envio ao GitHub)
+
+- Commit local `7385b38` criado com 161 arquivos; conferido que `.env`, `.secrets/`, `data/`, `node_modules`, `.next`, `.open-next`, `freebuff-sites-build/`, `freebuff.wrangler.jsonc` e `AGENTS.md` não foram comitados.
+- O repositório remoto estava vazio e a integração GitHub só aceita conteúdo inline por arquivo; para enviar `package-lock.json` (463 KB) e binários sem corrupção, foi gerado um arquivo determinístico do commit (`git archive`) servido temporariamente pelo preview e importado por um workflow temporário no GitHub Actions.
+- 1ª execução do workflow falhou no push porque o `GITHUB_TOKEN` não pode criar `.github/workflows/ci.yml`; o arquivo foi regerado sem `.github/workflows/` e o `ci.yml` foi enviado pela integração.
+- 2ª execução passou: commits `e7aae750` (Import ORVYX source code) e `f51f3ff2` (remoção do workflow temporário). Commit `71583f68` adicionou `.github/workflows/ci.yml`.
+- Verificação remota: árvore `main` sem truncamento, 161 blobs, mesmo conjunto de caminhos e mesmos SHAs de blob do commit local; nenhum segredo ou artefato gerado.
+- CI do GitHub Actions (`50982921376`): `completed success` (npm ci, typecheck, lint, test, build).
+- Rota temporária de sincronização removida do workspace e do preview (deploy 07); `/api/sync-source` retorna 404. Produção não foi alterada por esse fluxo.
+
 ### Pendências e observações
 
-- Envio ao GitHub e verificação remota: ver `NEXT_ACTION.md`.
+- Envio ao GitHub concluído e verificado; CI aprovada.
 - Limitações por design: sem e-mail, sem MFA/login social, sem geração livre de texto no motor local.
 - Contas de teste do teste de fumaça permanecem nos bancos de preview/produção, isoladas e sem privilégios administrativos.
