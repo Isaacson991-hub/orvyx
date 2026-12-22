@@ -1,0 +1,36 @@
+# ORVYX — DEVELOPMENT_ROADMAP
+
+Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
+
+| Fase | Estado | Observação |
+| --- | --- | --- |
+| 1. Planejamento | [x] | Arquitetura, tecnologias, banco e hospedagem definidos. |
+| 2. Fundação | [x] | Estrutura, banco, migrações, autenticação e segurança implementados e testados. |
+| 3. Inteligência | [x] | Motor local, provedores opcionais, 17 ferramentas e testes. |
+| 4. Agentes e memória | [x] | Nove agentes, runtime, memória em três camadas persistente e isolada. |
+| 5. Fios de Intenção | [x] | Planejamento, dependências, aprovação, retomada, cancelamento e recuperação. |
+| 6. Interface | [x] | Design system, PWA, landing, auth, dashboard, chat, agentes, projetos, fios, memória, provedores, configurações. |
+| 7. Integração | [x] | Rotas de API e ligação completa interface ↔ backend. |
+| 8. Testes | [x] | 45 testes Vitest, 33 verificações de fumaça HTTP em local, Workers local, preview e produção, typecheck, lint e build. |
+| 9. GitHub | [~] | Código pronto; commit e push para `main` em `NEXT_ACTION.md`. |
+| 10. Publicação | [x] | D1 em preview/produção, build OpenNext 1.20.12, deploy, segredo, produção publicada e validada. |
+| 11. Validação final | [x] | Produção testada ponta a ponta; documentação e relatório final. |
+
+## Marcos concluídos
+
+- [x] Site e repositório criados.
+- [x] Núcleo, agentes, memória, fios, ferramentas e provedores codificados.
+- [x] Primeiro build de produção local.
+- [x] Primeiro deploy em preview e teste no runtime Workers.
+- [x] Publicação em produção com D1 e segredo.
+- [x] Teste de fumaça 33/33 em produção.
+- [x] Documentação técnica completa e workflow de CI.
+- [ ] Push final no GitHub com código verificado (em andamento).
+
+## Próximos passos possíveis (não solicitados nesta entrega)
+
+- [ ] Serviço de e-mail para verificação de conta e recuperação de senha.
+- [ ] Isolamento visual (screenshots automatizados) em diferentes tamanhos de tela.
+- [ ] Exportação/importação de projetos e conversas.
+- [ ] Limpeza administrativa de contas de teste.
+- [ ] Testes de carga e observabilidade de erros em produção.

@@ -1,0 +1,123 @@
+# Arquitetura
+
+## Visão geral
+
+```
+Navegador (PWA, React 19)
+   │  fetch same-origin, cookie orvyx_session
+   ▼
+Next.js App Router (route handlers em app/api/**)
+   │  requireUser + assertSameOrigin + validação
+   ▼
+Serviços de domínio
+   ├─ core/engine.ts ──► agents/runtime.ts ──► tools/registry.ts ──► 17 ferramentas
+   ├─ core/chat.ts         (9 agentes, permissões, aprovação)          │
+   ├─ threads/threads.ts                                               │
+   ├─ memory/memory.ts                                                 │
+   ├─ projects/projects.ts                                             │
+   ├─ providers/service.ts ──► provedores externos (opcionais)         │
+   └─ lib/* (auth, settings, rate-limit, audit, crypto)                │
+   ▼                                                                   ▼
+database/index.ts  ◄─────────────── contrato Db ──────────────────────┘
+   ├─ SQLite local (node:sqlite)         → ./data/orvyx.db
+   └─ Cloudflare D1 (binding DB)          → produção (OpenNext/Workers)
+```
+
+Não existe dependência de serviços externos para as funções principais. Os provedores externos são uma camada opcional para conversa aberta.
+
+## Estrutura de pastas
+
+| Pasta | Responsabilidade |
+|---|---|
+| `app/(auth)` | Login, cadastro e recuperação de senha |
+| `app/(app)` | Workspace autenticado: dashboard, chat, agentes, projetos, fios, memória, provedores, configurações |
+| `app/api/**` | API REST com envelope `{ ok, data }` ou `{ ok, error }` |
+| `components/` | Componentes client, UI base, shell, telas e formulários |
+| `core/` | Motor determinístico, classificador, planejador, chat, dashboard, exportação |
+| `agents/` | Nove definições de agentes e runtime que registra execuções |
+| `tools/` | Registro de ferramentas, validação de entrada, execução com permissões e log |
+| `memory/` | Camadas de memória, busca lexical, deduplicação e limites |
+| `threads/` | Fios de Intenção: criação, execução, aprovação, retomada, cancelamento, recuperação |
+| `projects/` | Projetos e arquivos |
+| `providers/` | Metadados, status, teste de conexão e chamadas aos provedores externos |
+| `database/` | Contrato `Db`, adaptadores SQLite e D1, migrações versionadas |
+| `lib/` | Sessão, senha, criptografia AES-256-GCM, API, rate limit, auditoria, settings |
+| `public/` | Ícones, manifest e service worker |
+| `scripts/` | Migração, backup, criação de admin, ícones e teste de fumaça HTTP |
+| `tests/` | Suíte Vitest |
+
+## Modelo de dados
+
+16 tabelas criadas pela migração `1_initial_schema` (`database/migrations.ts`):
+
+| Grupo | Tabelas |
+|---|---|
+| Identidade | `users`, `sessions`, `user_settings`, `rate_limits`, `audit_logs` |
+| Conversa | `conversations`, `messages` |
+| Inteligência | `memories`, `agent_executions`, `tool_executions` |
+| Fios | `intention_threads`, `intention_steps` |
+| Projetos | `projects`, `project_files` |
+| Provedores | `providers` |
+| Controle | `_migrations` |
+
+Todas as tabelas de dados têm `user_id` e as consultas filtram por ele. Chaves estrangeiras usam `ON DELETE CASCADE` para que a exclusão da conta remova os dados associados. `providers` tem restrição única `(user_id, provider)`.
+
+As migrações são aplicadas de forma preguiçosa e idempotente por `ensureMigrated()`, registradas em `_migrations`. `resetDatabaseForTests()` fecha e esquece o adaptador.
+
+### Adaptadores
+
+- **SQLite (`database/sqlite.ts`):** usa `process.getBuiltinModule("node:sqlite")` (`DatabaseSync`). Ativa `foreign_keys`, WAL e `busy_timeout`; cria o diretório do arquivo. Caminho: `ORVYX_DB_PATH` (padrão `./data/orvyx.db`).
+- **D1 (`database/d1.ts`):** embrulha o binding `DB`; `execStatements` usa `batch` atômico. Detectado por `getCloudflareContext({ async: true })` do `@opennextjs/cloudflare`. `ORVYX_DB=sqlite` ou `ORVYX_DISABLE_D1=1` forçam o modo local.
+
+## Fluxo do chat
+
+1. `POST /api/chat` valida sessão, origem e corpo; `core/chat.ts` cria ou reutiliza a conversa, salva a mensagem do usuário e carrega até 12 turnos anteriores.
+2. `core/engine.ts` classifica a intenção por regras determinísticas:
+   - plano/Fio de Intenção → `createThread` + `runThread` (pode retornar `awaiting_approval`);
+   - JSON, CSV, código, documento, matemática → delega ao agente especializado com uma ferramenta registrada;
+   - memória (salvar/consultar), projetos (listar/criar), provedores, ajuda e saudação;
+   - conversa geral → provedor externo resolvido (`auto` → padrão das configurações → provedor ativo ou local). Falha externa gera fallback local com `fallbackFrom` e `notice`.
+3. O agente é executado por `runAgent`, que valida permissão da ferramenta, executa, registra `agent_executions` e retorna resumo, dados e limitações.
+4. A resposta é salva em `messages` com metadados (`provider`, `model`, `intent`, `structured`, `agents`, `toolsUsed`, `threadId`, `limitations`, `notice`, `fallbackFrom`, `totalTokens`).
+5. Se a memória contextual está ativa, o contexto recente é salvo em `memories` (curto prazo, um registro por conversa, expiração de 7 dias).
+
+## Fios de Intenção
+
+Estados: `pending`, `planning`, `running`, `awaiting_approval`, `completed`, `failed`, `cancelled`.
+
+- `createThread` gera o plano em `core/planner.ts`, cria as etapas com `depends_on` em JSON (IDs reais) e inicia `runThread` por padrão.
+- `runThread` faz claim atômico do fio e de cada etapa (`UPDATE ... WHERE status = ...`). Uma etapa só executa quando todas as dependências estão `completed`.
+- Se a ferramenta exige aprovação (`project.create`, `project.archive`, `memory.delete`) e a etapa não tem `approved_at`, o fio para em `awaiting_approval` e a ferramenta não é executada.
+- Etapa concluída só recebe `status = completed` quando o agente retorna `completed` com resumo não vazio; o objeto `result` guarda resumo, dados, limitações, `agentExecutionId`, `toolsUsed` e data.
+- `approveThreadStep` registra a aprovação; `resumeThread` aprova e reexecuta; a rota `POST /api/threads/[id]/approve` aprova e já chama `runThread`. `cancelThread` marca pendentes/executando como `cancelled` e preserva resultados comprovados.
+- `recoverInterruptedThreads` devolve fios `running`/`planning` estagnados para `pending` e etapas `running` para `pending`. `runThread` também recupera com `recoverStaleMs`.
+- Fios `failed` podem ser retomados: apenas etapas `failed` voltam para `pending`. Fios `cancelled` não podem ser retomados.
+
+## Autenticação e sessão
+
+- Cadastro: e-mail único, senha com 8+ caracteres, letras e números. Hash PBKDF2-SHA256 com sal aleatório de 16 bytes e 100.000 iterações.
+- Sessão: token opaco aleatório de 32 bytes; apenas o hash SHA-256 é gravado em `sessions`. Cookie `orvyx_session` com `HttpOnly`, `SameSite=Lax`, `Path=/`, expiração de 30 dias e `Secure` quando a origem é HTTPS.
+- Recuperação: código `XXXX-XXXX-XXXX-XXXX` de uso único; o hash fica em `users.recovery_code_hash`. Ao redefinir, um novo código é emitido e todas as sessões são encerradas. Gerar novo código exige a senha atual e invalida o anterior.
+- Troca de senha: exige senha atual, invalida todas as sessões e emite uma nova para o solicitante.
+- Exclusão de conta: exige senha; remove o usuário e, por cascata, os dados associados.
+
+## Segurança de aplicação
+
+- `assertSameOrigin` bloqueia mutações com `Origin` diferente do host/origem configurada (403).
+- Rate limit fixo em `rate_limits` para cadastro, login, recuperação, chat, fios, conta e outras mutações.
+- Cabeçalhos de segurança em `next.config.ts`: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; `poweredByHeader` desligado.
+- Chaves de provedores: AES-256-GCM com chave derivada por SHA-256 de `ORVYX_ENCRYPTION_KEY`; payload `v1.<iv>.<ciphertext>`; nunca retornam pela API.
+- Exportação de dados omite hashes de senha, código de recuperação e chaves de provedores.
+
+## Interface
+
+- Mobile-first: sidebar em telas largas, drawer e barra inferior em telas pequenas.
+- Tema aplicado por `data-theme`, `data-accent` e `data-reduced-motion` no `<html>`, com persistência em `localStorage` e na conta.
+- PWA: `public/manifest.webmanifest`, ícones PNG/SVG, `public/sw.js` (sem cache de `/api`, fallback `/offline`) e registro apenas em produção.
+
+## Decisões de engenharia
+
+- **Next.js 16.4.6 com OpenNext 1.20.12:** combinação compatível com o runtime de produção da Cloudflare. Next 16.5 com OpenNext 1.20.x gera Worker que falha com `ReferenceError: e is not defined` em `load-manifest.external.js`.
+- **PBKDF2 em 100.000 iterações:** limite do runtime de produção da Cloudflare; o `wrangler dev` local não aplica esse limite.
+- **Sem dependências nativas:** `node:sqlite` e Web Crypto permitem o mesmo código em Node e Workers.
+- **Sem e-mail:** recuperação por código de uso único, exibido uma única vez.
