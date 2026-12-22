@@ -12,7 +12,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 
 ## Estado atual
 
-**Concluído e verificado:** backend, interface, PWA, testes, documentação, scripts, build, runtime Workers, preview e produção publicados.
+**Concluído e verificado:** backend, interface, PWA, testes, documentação, scripts, build, runtime Workers, preview e produção publicados, código enviado ao GitHub e verificado (161 arquivos idênticos ao commit local, CI aprovada).
 
 - **Produção:** https://orvyx-b20gfr.freebuff.site — `published: true` confirmado por `sites inspect`.
 - **Preview:** https://orvyx-b20gfr-preview.freebuff.site.
@@ -85,7 +85,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 
 ## Repositório e publicação
 
-- Repositório: https://github.com/Isaacson991-hub/orvyx — código enviado na branch `main` (ver `NEXT_ACTION.md` para o estado do push).
+- Repositório: https://github.com/Isaacson991-hub/orvyx — branch `main`, 161 arquivos com conteúdo idêntico ao commit local; CI (`.github/workflows/ci.yml`) aprovada no GitHub Actions.
 - Produção: https://orvyx-b20gfr.freebuff.site — publicada.
 - Preview: https://orvyx-b20gfr-preview.freebuff.site — deployado (não é o ambiente publicado principal).
 - Contas de teste do teste de fumaça existem nos bancos de preview e produção (e-mails únicos `smoke-a-*`/`smoke-b-*`), isoladas entre si e sem privilégios administrativos.
