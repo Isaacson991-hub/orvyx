@@ -52,7 +52,7 @@ npm run admin:create -- --email admin@exemplo.com --name "Admin" --password "Sen
 ```bash
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
-npm test             # 65 testes em 8 arquivos (Vitest)
+npm test             # 67 testes em 8 arquivos (Vitest)
 npm run build        # build de produção do Next.js
 ```
 

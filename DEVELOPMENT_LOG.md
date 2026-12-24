@@ -109,7 +109,12 @@
 
 - `npm run typecheck`: exit 0.
 - `npx eslint .`: 0 erros, **0 avisos**.
-- `npm test`: **8 arquivos, 65 testes**, todos aprovados.
+- `npm test`: **8 arquivos, 67 testes**, todos aprovados.
 - `npm run build`: exit 0.
 - `next start` + SQLite schema 2, `smoke-http.mjs`: **40/40** verificações aprovadas (5 novas: persistência do histórico com roteamento, estratégia salva, configuração recarregada, Local First e restauração de estratégia).
 - Preview antigo (schema 1): conta, conversa e configurações criadas antes do deploy para conferir preservação de dados após a migração 2 no D1 remoto.
+- GitHub: histórico remoto preservado; árvore `main` comparada blob a blob (52/52 idênticos) após o envio inicial; workflow temporário de sincronização removido no mesmo commit da feature; sem `.env.local`, `data/`, screenshots ou artefatos de build no remoto.
+- Preview: dados pré-migração preservados (conta, login, bio, conversa com 2 mensagens, `routingStrategy: adaptive` assumido); estratégia `local_first` salva/recarregada; `2 ** 10 = 1024`; smoke 40/40; `schemaVersion: 2`.
+- Produção: publicada (`published: true`), `schemaVersion: 2`, smoke 40/40.
+- **Problema encontrado no E2E real de produção:** (1) o histórico observado do motor local em matemática elevava sua pontuação em texto livre acima do provedor externo, fazendo o local ser tentado primeiro; (2) quando o local era inadequado e o externo falhava em seguida, a resposta final mostrava o erro bruto do provedor em vez da limitação honesta local. **Correção:** pontuação local passou a ignorar histórico de categorias nas quais o motor local não é compatível e a não sofrer cooldown/indisponibilidade; fallback passou a devolver a limitação local como rede de segurança quando a última tentativa externa termina em erro. Testes adicionados; 67/67. Revalidado em preview e produção (Groq 401 → local `completed_with_limitations`, sem vazamento de segredo).
+- Limitação registrada: sem credenciais Cloudflare/wrangler no workspace, não foi possível exportar backup do D1 remoto antes do deploy; migração 2 é aditiva, testada em cópia v1 e validada no preview com dados pré-existentes. Resposta bem-sucedida de provedor externo real não foi testada por ausência de chave válida (401 comprovado e tratado).

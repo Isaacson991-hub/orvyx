@@ -12,7 +12,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 
 ## Estado atual
 
-**Concluído e verificado localmente:** backend, interface, PWA, testes, documentação, scripts, build, runtime Workers, preview e produção publicados na versão 1, código enviado ao GitHub e verificado. **Sessão 2026-12-24 (finalização):** Universal Intelligence & Smart Routing Engine auditado, 16 avisos do ESLint zerados, revisão visual em navegador (desktop e móvel) concluída, bug de rolagem do chat vazio corrigido, potência `**` aceita pelo motor local, migração 2 testada sobre banco v1 com preservação de dados, testes ampliados (65 testes, smoke 40/40). Preview/produção e GitHub são atualizados ao final desta sessão; consulte `docs/CONTINUITY.md` para o estado final verificado.
+**Concluído e verificado localmente:** backend, interface, PWA, testes, documentação, scripts, build, runtime Workers, preview e produção publicados na versão 1, código enviado ao GitHub e verificado. **Sessão 2026-12-24 (finalização):** Universal Intelligence & Smart Routing Engine auditado, 16 avisos do ESLint zerados, revisão visual em navegador (desktop e móvel) concluída, bug de rolagem do chat vazio corrigido, potência `**` aceita pelo motor local, migração 2 testada sobre banco v1 com preservação de dados, testes ampliados (67 testes, smoke 40/40), correção de pontuação/fallback encontrada no teste real de produção, GitHub sincronizado e preview/produção publicados com schema 2 e validados.
 
 - **Produção:** https://orvyx-b20gfr.freebuff.site.
 - **Preview:** https://orvyx-b20gfr-preview.freebuff.site.
@@ -52,7 +52,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 | Provedores externos | Concluído (opcional) | AES-256-GCM, teste de conexão, suporte a texto em qualquer categoria; sem chave configurada o modo local continua completo. |
 | Configurações | Concluído | Perfil, aparência, provedor padrão, estratégia de roteamento, senha, código de recuperação, exportação, limpeza de memória, exclusão de conta. |
 | PWA | Concluído | Manifest, ícones, service worker sem cache de `/api`, página offline. |
-| Deploy do Smart Router | Em andamento nesta sessão | Migração 2 e código novo são publicados e sincronizados ao final da sessão; estado final em `docs/CONTINUITY.md`. |
+| Deploy do Smart Router | Concluído | Código e migração 2 publicados em preview e produção, GitHub atualizado com histórico preservado, smoke 40/40 e E2E real em produção. |
 | Conversa aberta sem provedor externo | Limitado por design | Resposta de limitação honesta. |
 | Envio de e-mail | Não incluído | Recuperação por código. |
 | MFA / login social | Não incluído | Fora do escopo. |
@@ -61,12 +61,14 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 
 - `npm run typecheck`: exit 0.
 - `npx eslint .`: **0 erros, 0 avisos** (16 avisos corrigidos sem alterar comportamento).
-- `npm test`: 8 arquivos, **65 testes**, 65 aprovados (~5 s). Inclui `tests/intelligence.test.ts` (19 testes), `tests/migration.test.ts` (upgrade v1→v2 com preservação de dados e cascata) e `tests/core.test.ts` (potência `**`).
+- `npm test`: 8 arquivos, **67 testes**, 67 aprovados (~5 s). Inclui `tests/intelligence.test.ts` (21 testes, com pontuação local x externo e rede de segurança de fallback), `tests/migration.test.ts` (upgrade v1→v2 com preservação de dados e cascata) e `tests/core.test.ts` (potência `**`).
 - `npm run build`: exit 0 (rota `/api/routing` incluída).
 - Teste de fumaça HTTP local (`next start` + SQLite, schema 2): **40/40** verificações aprovadas, incluindo `routing` no chat, `GET /api/routing`, persistência do histórico com metadados, estratégia salva/recarregada e Local First.
 - Migração 2 aplicada de forma lazy no SQLite local/testes; backup local validado com `npm run db:backup` (VACUUM INTO); teste automatizado de upgrade v1→v2 preservou usuário, configurações, conversa, mensagem, provedor e memória existentes.
 - Revisão visual real em navegador (proxy de preview, viewport móvel ~390–630 px e desktop 1440 px): registro, chat (vazio, resposta local, painel de roteamento, limitação, persistência), provedores (mobile e desktop) e configurações; sem overflow horizontal; identidade premium preservada.
 - Teste real com Groq via API local: chave inválida retornou HTTP 401; erro exibido sem vazar a chave, fallback automático para o motor local e métricas/decisions registraram a falha.
+- Preview: `/api/health` com `schemaVersion: 2`; conta/conversa/bio criadas no schema 1 preservadas; `routingStrategy` salvo/recarregado; `2 ** 10 = 1024`; smoke **40/40**.
+- Produção: `/api/health` com `schemaVersion: 2`; smoke **40/40**; E2E real com conta nova, motor local, Groq com chave inválida (401), fallback local honesto com status `completed_with_limitations`, estratégia persistida, histórico persistido com roteamento e métricas de falha registradas; nenhum segredo vazou nas respostas.
 
 Verificações da entrega anterior (2026-12-22, versão sem Smart Router): 45/45 testes, 33/33 smoke HTTP em local, `wrangler dev` com D1, preview e produção; CI GitHub aprovada.
 
@@ -94,9 +96,9 @@ Verificações da entrega anterior (2026-12-22, versão sem Smart Router): 45/45
 
 ## Repositório e publicação
 
-- Repositório: https://github.com/Isaacson991-hub/orvyx — branch `main`, 161 arquivos da versão anterior. O trabalho do Smart Router está apenas no workspace local (branch `freebuff/0c23f4ac38a4d1600cb6ba0e`), sem commit/push.
-- Produção: https://orvyx-b20gfr.freebuff.site — publicada com a versão anterior; não inclui o Smart Router nem a migração 2.
-- Preview: https://orvyx-b20gfr-preview.freebuff.site — versão anterior.
+- Repositório: https://github.com/Isaacson991-hub/orvyx — branch `main`; histórico remoto preservado (feature em `079724a`, seguido de commit de correção de pontuação/fallback e documentação). Árvore remota conferida contra o workspace (52/52 blobs idênticos no envio inicial).
+- Produção: https://orvyx-b20gfr.freebuff.site — `published: true`, Smart Router e migração 2 ativos (schema 2), smoke 40/40 e E2E aprovados em 2026-12-24.
+- Preview: https://orvyx-b20gfr-preview.freebuff.site — `published: true`, schema 2, smoke 40/40, dados pré-migração preservados.
 - Contas de teste do teste de fumaça existem nos bancos de preview e produção (e-mails únicos `smoke-a-*`/`smoke-b-*`), isoladas entre si e sem privilégios administrativos.
 
 ## Problemas conhecidos / observações
@@ -106,6 +108,7 @@ Verificações da entrega anterior (2026-12-22, versão sem Smart Router): 45/45
 - `node_modules` não sobrevive a checkpoints; reinstale com `npm ci`.
 - O `wrangler dev` local não reproduz o limite de PBKDF2 nem o bug do Next 16.5; valide sempre no preview/produção.
 - A UI nova do Smart Router foi revisada visualmente em navegador (móvel e desktop) nesta sessão; ver `docs/CONTINUITY.md`.
-- Credencial externa válida não estava disponível: a chave Groq local retornou HTTP 401. O caminho de sucesso de provedor externo real segue coberto por testes com mock; o fallback real 401 foi validado.
+- Credencial externa válida não estava disponível: a chave Groq local retornou HTTP 401. O caminho de sucesso de provedor externo real segue coberto por testes com mock; o fallback real 401 foi validado em local, preview e produção.
+- Backup/exportação do D1 remoto não foi executado pela ausência de credenciais Cloudflare/wrangler no workspace; a migração 2 é aditiva (ALTER TABLE + CREATE TABLE IF NOT EXISTS), testada em cópia v1 e validada no preview com dados pré-existentes preservados.
 - A avaliação de qualidade usa sinais determinísticos (formato, repetição, evidência numérica, recusa/erro), não um juiz semântico externo.
 - Custo estimado e janela de contexto são estimativas de referência; modelos desconhecidos usam valores conservadores ou "não disponível".

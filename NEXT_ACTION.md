@@ -2,17 +2,20 @@
 
 ## Última tarefa concluída
 
-Auditoria e finalização do Universal Intelligence & Smart Routing Engine (2026-12-24): 12 módulos auditados, 16 avisos do ESLint zerados, revisão visual em navegador (móvel e desktop), correção do scroll do chat vazio, suporte a `**`, 65 testes em 8 arquivos, smoke local 40/40, migração 2 testada em banco v1 com preservação de dados, backup local validado.
+Auditoria e finalização do Universal Intelligence & Smart Routing Engine (2026-12-24): 12 módulos auditados, 16 avisos do ESLint zerados, revisão visual em navegador (móvel e desktop), correção do scroll do chat vazio, suporte a `**`, 67 testes em 8 arquivos, smoke local 40/40, migração 2 testada em banco v1 com preservação de dados, backup local validado.
 
-Verificado localmente: `npm run typecheck` (exit 0), `npx eslint .` (0 erros, 0 avisos), `npm test` (8 arquivos, 65/65), `npm run build` (exit 0) e `smoke-http.mjs` em `next start` + SQLite schema 2 (40/40).
+Verificado localmente: `npm run typecheck` (exit 0), `npx eslint .` (0 erros, 0 avisos), `npm test` (8 arquivos, 67/67), `npm run build` (exit 0) e `smoke-http.mjs` em `next start` + SQLite schema 2 (40/40).
 
-## Tarefa em andamento
+## Tarefa concluída em 2026-12-24
 
-Sincronizar o GitHub (`Isaacson991-hub/orvyx`, branch `main`, preservando histórico), publicar em preview, validar migração 2 no D1 com os dados pré-migração já criados, publicar em produção e validar health, smoke 40/40 e fluxo ponta a ponta. O estado final fica em `docs/CONTINUITY.md`.
+GitHub sincronizado preservando histórico, preview e produção publicados com schema 2, smoke 40/40 em ambos e E2E real em produção (motor local, Groq 401 com fallback local honesto, estratégia persistida, histórico e métricas). Correção final de pontuação/fallback foi encontrada no E2E de produção e revalidada.
 
-## Próxima tarefa
+## Pendências conhecidas (não bloqueiam o uso)
 
-Concluir deploy e validação final; consulte `docs/CONTINUITY.md` para o estado mais recente e resultados reais.
+- Backup/exportação do D1 remoto antes de migrações futuras (sem credenciais Cloudflare/wrangler na sessão; migração 2 é aditiva e validada).
+- Teste de resposta bem-sucedida com credencial externa real válida (a chave Groq disponível retorna 401).
+
+Consulte `docs/CONTINUITY.md` para URLs, commits e resultados reais.
 
 ## Contexto necessário
 
@@ -26,9 +29,9 @@ Concluir deploy e validação final; consulte `docs/CONTINUITY.md` para o estado
 
 ## Critérios de conclusão
 
-- [x] `npm run typecheck`, `npx eslint .` (0 erros, 0 avisos), `npm test` (65/65), `npm run build` e smoke local 40/40 aprovados.
+- [x] `npm run typecheck`, `npx eslint .` (0 erros, 0 avisos), `npm test` (67/67), `npm run build` e smoke local 40/40 aprovados.
 - [x] Modo local funciona sem chaves de API e sem internet; motor local continua determinístico e honesto.
 - [x] Todos os provedores elegíveis para todas as categorias; estratégias e fallback limitado implementados.
 - [x] Revisão visual da UI nova em navegador (móvel e desktop).
 - [x] Migração 2 validada em banco v1 com preservação de dados e backup local validado.
-- [ ] Commit/push no GitHub, deploy em preview/produção com migração 2 no D1 e validação remota (em andamento).
+- [x] Commit/push no GitHub, deploy em preview/produção com migração 2 no D1 e validação remota.

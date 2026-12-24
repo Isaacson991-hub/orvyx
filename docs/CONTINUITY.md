@@ -49,7 +49,7 @@ Quatro arquivos na raiz mantêm o contexto entre sessões:
 
 - `npm run typecheck`: exit 0.
 - `npx eslint .`: **0 erros, 0 avisos** (16 avisos corrigidos).
-- `npm test`: **8 arquivos, 65 testes**, todos aprovados (19 em `tests/intelligence.test.ts`, 1 em `tests/migration.test.ts`, `tests/core.test.ts` com `**`).
+- `npm test`: **8 arquivos, 67 testes**, todos aprovados (21 em `tests/intelligence.test.ts`, 1 em `tests/migration.test.ts`, `tests/core.test.ts` com `**`).
 - `npm run build`: exit 0 (Next 16.4.6; rota `/api/routing`).
 - `next start` + SQLite local, schema 2, `smoke-http.mjs`: **40/40** verificações aprovadas; `/api/health` com `schemaVersion: 2`.
 - Backup local: `npm run db:backup -- --out /tmp/orvyx-backup-test.db` criado (296 KB) via `VACUUM INTO`.
@@ -57,3 +57,13 @@ Quatro arquivos na raiz mantêm o contexto entre sessões:
 - Teste real Groq: chave inválida HTTP 401, erro exibido sem segredo, fallback local e métricas registradas.
 - Preview antigo (schema 1): conta `pre-migration-20261224@example.com`, conversa com 2 mensagens e bio criadas antes do deploy para verificar preservação de dados.
 - Publicação e validação remota: resultado final registrado abaixo.
+
+## Registro final de publicação (2026-12-24)
+
+- **GitHub:** https://github.com/Isaacson991-hub/orvyx — branch `main`; histórico anterior preservado (`f5a2693`); feature `079724a` (52 arquivos enviados e conferidos blob a blob, workflow temporário removido); commit posterior com correção de pontuação/fallback, testes e documentação final. Nenhum segredo, screenshot, `data/` ou build no remoto.
+- **Preview:** https://orvyx-b20gfr-preview.freebuff.site — `published: true`; `/api/health` 200 com D1 e `schemaVersion: 2`; conta/conversa/bio criadas no schema 1 preservadas; `routingStrategy` salvo/recarregado; `2 ** 10 = 1024`; smoke **40/40**; fallback Groq 401 → local honesto validado.
+- **Produção:** https://orvyx-b20gfr.freebuff.site — `published: true` (deploy `prod-20261224-routingfix-2`, 2026-12-24T15:49:13Z); `/api/health` 200 com D1 e `schemaVersion: 2`; bindings D1 `DB`, R2 e segredo `ORVYX_ENCRYPTION_KEY`; smoke **40/40**.
+- **E2E real em produção (conta nova):** cadastro 201; provedor Groq salvo com chave inválida sem vazamento em respostas; texto livre sem histórico → Groq primeiro (0.695) falha 401 → local inadequado como fallback final (`provider: local`, `intent: limitation`, `status: completed_with_limitations`, aviso de fallback); matemática `2 ** 10 = 1024` local (`completed`, 1 tentativa); texto livre após sucesso local em matemática continua tentando Groq primeiro, sem o histórico de matemática favorecer o local; Local First salva/recarrega/restaura `adaptive`; histórico com 2 mensagens e metadados de roteamento persistido; `/api/routing` com 4 decisões, Groq 2 tentativas/2 falhas/erro 401, local 4 tentativas/2 sucessos/2 limitações; nenhuma chave vazou.
+- **Correção final:** pontuação do motor local separada por compatibilidade real (histórico de matemática não o coloca acima de provedor externo em texto livre; limitações não geram cooldown do local) e rede de segurança de fallback prefere a limitação local ao erro bruto externo. Coberta por 2 testes novos (total **67 testes/8 arquivos**), typecheck, ESLint 0/0, build e smoke local 40/40.
+- **Migração 2 no D1:** aplicada automaticamente no primeiro acesso pós-deploy em preview e produção; validada com dados pré-migração preservados no preview e teste automatizado v1→v2. Backup/exportação direta do D1 remoto não foi possível sem credenciais Cloudflare/wrangler; backup local validado e migração é aditiva/não destrutiva.
+- **Pendências:** exportar backup do D1 remoto antes de migrações futuras (requer credencial Cloudflare); testar resposta bem-sucedida com chave externa válida (chave Groq disponível retorna 401; caminho de sucesso coberto por mocks). Revisão visual foi feita no build de produção local (`next start`); preview/produção foram validados por HTTP/smoke/E2E, sem novas capturas visuais após o deploy.

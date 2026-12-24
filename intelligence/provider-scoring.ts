@@ -130,12 +130,18 @@ export function scoreCandidates(input: ScoreCandidatesInput): CandidateScore[] {
     const caps = descriptor.capabilities;
     const entry = metrics.get(descriptor.id);
     const overallObserved = entry?.overall && entry.overall.attempts > 0 ? entry.overall : null;
-    const taskObserved = entry?.category && entry.category.attempts > 0 ? entry.category : overallObserved;
+    // O motor local não tem "indisponibilidade": limitações honestas em texto livre não podem
+    // contaminar seu histórico em tarefas determinísticas nem fazê-lo parecer melhor em texto livre.
+    const localIncapable = caps.kind === "local" && !task.localCanHandle;
+    const localCapable = caps.kind === "local" && task.localCanHandle;
+    const categoryObserved = entry?.category && entry.category.attempts > 0 ? entry.category : null;
+    const taskObserved = localIncapable ? null : categoryObserved ?? (localCapable ? null : overallObserved);
+    const overallForFit = localIncapable ? null : localCapable ? taskObserved : overallObserved;
 
     const { compatibility, technicalFit, contextScore } = compatibilityFor(descriptor, task);
 
     const taskSuccessRate = taskObserved ? taskObserved.successes / taskObserved.attempts : 0.5;
-    const reliability = overallObserved ? overallObserved.successes / overallObserved.attempts : 0.5;
+    const reliability = overallForFit ? overallForFit.successes / overallForFit.attempts : 0.5;
     const quality = taskObserved ? clamp01(taskObserved.quality_sum / taskObserved.attempts) : 0.5;
     const taskPerformance = taskObserved ? clamp01(0.5 * taskSuccessRate + 0.5 * quality) : 0.5;
 
@@ -150,7 +156,7 @@ export function scoreCandidates(input: ScoreCandidatesInput): CandidateScore[] {
 
     const available = descriptor.available;
     const coolingDown = caps.kind === "external" && isCoolingDown(overallObserved ?? undefined, nowMs);
-    const availability = !available ? 0 : coolingDown ? 0.15 : overallObserved && overallObserved.consecutive_failures > 0 ? 0.65 : 1;
+    const availability = !available ? 0 : caps.kind === "local" ? 1 : coolingDown ? 0.15 : overallObserved && overallObserved.consecutive_failures > 0 ? 0.65 : 1;
 
     const scores = {
       capability: compatibility,

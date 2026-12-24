@@ -33,6 +33,7 @@ export async function runWithFallback(input: RunWithFallbackInput): Promise<Fall
   let lastOutcome: ExecutionOutcome | null = null;
   let lastEvaluation: EvaluationResult | null = null;
   let selected: CandidateScore = ordered[0];
+  let localLimitation: { candidate: CandidateScore; outcome: ExecutionOutcome; evaluation: EvaluationResult } | null = null;
 
   for (let index = 0; index < ordered.length && attempts.length < maxAttempts; index++) {
     if (input.isAborted?.()) break;
@@ -93,8 +94,20 @@ export async function runWithFallback(input: RunWithFallbackInput): Promise<Fall
       tokens: outcome.totalTokens ?? null,
     });
 
+    if (!evaluation.ok && candidate.descriptor.kind === "local" && outcome.localResult?.intent === "limitation") {
+      localLimitation = { candidate, outcome, evaluation };
+    }
+
     if (evaluation.ok) break;
     if (!evaluation.fallbackSuggested || !canContinue) break;
+  }
+
+  // O motor local é a última rede de segurança: se ele já respondeu com uma limitação honesta
+  // e a última tentativa externa terminou em erro, devolve a limitação local em vez do erro bruto.
+  if (lastOutcome?.error && lastOutcome.errorKind !== "aborted" && localLimitation) {
+    lastOutcome = localLimitation.outcome;
+    lastEvaluation = localLimitation.evaluation;
+    selected = localLimitation.candidate;
   }
 
   if (!lastOutcome || !lastEvaluation) {

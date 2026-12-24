@@ -10,7 +10,9 @@ import { getRoutingAnalytics, listProviderMetrics, listRecentDecisions } from "@
 import { buildSharedContext } from "@/intelligence/context-manager";
 import { listProviderStatuses, updateProvider, PROVIDER_META } from "@/providers/service";
 import { getUserSettings } from "@/lib/settings";
-import type { TaskAnalysis } from "@/intelligence/types";
+import { runWithFallback } from "@/intelligence/fallback-manager";
+import type { ExecutionOutcome } from "@/intelligence/execution-manager";
+import type { CandidateScore, TaskAnalysis } from "@/intelligence/types";
 import { makeUser, resetDb } from "./helpers";
 
 type ExternalId = "gemini" | "groq" | "openrouter";
@@ -491,5 +493,69 @@ describe("Inteligência Universal & Smart Routing Engine", () => {
     expect(getProviderCapabilities("gemini", "modelo-desconhecido").estimateCostUsd(1000, 1000)).toBeNull();
     const requiredChecks = await listProviderDescriptors(user.id);
     expect(requiredChecks.find((d) => d.id === "local")?.available).toBe(true);
+  });
+
+  it("pontuação: histórico local em matemática não supera provedor externo em texto livre", async () => {
+    const user = await makeConfiguredUser([{ id: "gemini" }]);
+    const math = await processWithEngine({ userId: user.id, message: "calcule 8 * 8" });
+    expect(math.provider).toBe("local");
+    const fetchMock = installFetch((url) =>
+      successFor(url, "A luz azul do Sol é espalhada pelas moléculas do ar com muito mais intensidade do que as outras cores. Por isso o céu parece azul durante o dia."),
+    );
+    const out = await processWithEngine({ userId: user.id, message: "Explique em uma frase por que o céu é azul." });
+    expect(out.provider).toBe("gemini");
+    expect(out.routing?.attempts.map((a) => `${a.provider}:${a.status}`)).toEqual(["gemini:success"]);
+    const localScore = out.routing?.candidates.find((c) => c.provider === "local")?.score ?? 1;
+    const geminiScore = out.routing?.candidates.find((c) => c.provider === "gemini")?.score ?? 0;
+    expect(geminiScore).toBeGreaterThan(localScore);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rede de segurança: limitação local é devolvida em vez de erro externo quando todos falham", async () => {
+    const local = { provider: "local", name: "Motor local ORVYX", descriptor: { kind: "local", model: "orvyx-local-v1" } } as unknown as CandidateScore;
+    const external = { provider: "gemini", name: "Google Gemini", descriptor: { kind: "external", model: "gemini-2.5-flash" } } as unknown as CandidateScore;
+    const baseOutcome = {
+      provider: "local",
+      kind: "local",
+      providerName: "Motor local ORVYX",
+      model: "orvyx-local-v1",
+      reply: "O motor local não interpretou esta solicitação como uma tarefa determinística e não gera texto livre.",
+      intent: "limitation",
+      agents: [],
+      toolsUsed: [],
+      estimatedCostUsd: 0,
+      latencyMs: 5,
+      localResult: {
+        provider: "local",
+        model: "orvyx-local-v1",
+        intent: "limitation",
+        reply: "O motor local não interpretou esta solicitação como uma tarefa determinística e não gera texto livre.",
+        agents: [],
+        toolsUsed: [],
+      },
+    } as unknown as ExecutionOutcome;
+    const failedExternal = {
+      ...baseOutcome,
+      provider: "gemini",
+      kind: "external",
+      providerName: "Google Gemini",
+      model: "gemini-2.5-flash",
+      reply: "",
+      error: "Chave inválida (HTTP 401).",
+      errorKind: "provider_error",
+      localResult: undefined,
+    } as unknown as ExecutionOutcome;
+    const result = await runWithFallback({
+      ordered: [local, external],
+      task: classifyTask("Explique um tema aberto."),
+      maxAttempts: 2,
+      execute: async (candidate) => (candidate.provider === "local" ? baseOutcome : failedExternal),
+    });
+    expect(result.outcome.provider).toBe("local");
+    expect(result.outcome.error).toBeUndefined();
+    expect(result.selected.provider).toBe("local");
+    expect(result.attempts.map((a) => `${a.provider}:${a.status}`)).toEqual(["local:inadequate", "gemini:failed"]);
+    expect(result.fallbackUsed).toBe(true);
+    expect(result.evaluation.ok).toBe(false);
   });
 });
