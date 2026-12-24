@@ -10,14 +10,18 @@ Next.js App Router (route handlers em app/api/**)
    │  requireUser + assertSameOrigin + validação
    ▼
 Serviços de domínio
-   ├─ core/engine.ts ──► agents/runtime.ts ──► tools/registry.ts ──► 17 ferramentas
-   ├─ core/chat.ts         (9 agentes, permissões, aprovação)          │
-   ├─ threads/threads.ts                                               │
-   ├─ memory/memory.ts                                                 │
-   ├─ projects/projects.ts                                             │
-   ├─ providers/service.ts ──► provedores externos (opcionais)         │
-   └─ lib/* (auth, settings, rate-limit, audit, crypto)                │
-   ▼                                                                   ▼
+   ├─ core/engine.ts ──► intelligence/intelligence-core.ts
+   │     ├─ TaskClassifier → SmartRouter (ProviderRegistry, ProviderCapabilities, ProviderScoring)
+   │     ├─ ContextManager → ExecutionManager
+   │     │     ├─ core/local-engine.ts ──► agents/runtime.ts ──► tools/registry.ts ──► 17 ferramentas
+   │     │     └─ providers/service.ts ──► provedores externos (opcionais)
+   │     └─ ResponseEvaluator → FallbackManager → RoutingAnalytics
+   ├─ core/chat.ts         (persistência de conversa e metadados de roteamento)
+   ├─ threads/threads.ts
+   ├─ memory/memory.ts
+   ├─ projects/projects.ts
+   └─ lib/* (auth, settings, rate-limit, audit, crypto)
+   ▼
 database/index.ts  ◄─────────────── contrato Db ──────────────────────┘
    ├─ SQLite local (node:sqlite)         → ./data/orvyx.db
    └─ Cloudflare D1 (binding DB)          → produção (OpenNext/Workers)
@@ -33,7 +37,8 @@ Não existe dependência de serviços externos para as funções principais. Os 
 | `app/(app)` | Workspace autenticado: dashboard, chat, agentes, projetos, fios, memória, provedores, configurações |
 | `app/api/**` | API REST com envelope `{ ok, data }` ou `{ ok, error }` |
 | `components/` | Componentes client, UI base, shell, telas e formulários |
-| `core/` | Motor determinístico, classificador, planejador, chat, dashboard, exportação |
+| `core/` | Motor determinístico (`local-engine.ts`), classificador, planejador, chat, dashboard, exportação |
+| `intelligence/` | IntelligenceCore, SmartRouter, ProviderRegistry, ProviderCapabilities, TaskClassifier, ProviderScoring, ExecutionManager, ResponseEvaluator, FallbackManager, ContextManager, RoutingAnalytics |
 | `agents/` | Nove definições de agentes e runtime que registra execuções |
 | `tools/` | Registro de ferramentas, validação de entrada, execução com permissões e log |
 | `memory/` | Camadas de memória, busca lexical, deduplicação e limites |
@@ -48,7 +53,7 @@ Não existe dependência de serviços externos para as funções principais. Os 
 
 ## Modelo de dados
 
-16 tabelas criadas pela migração `1_initial_schema` (`database/migrations.ts`):
+17 tabelas de dados + `_migrations`, criadas por duas migrações versionadas (`database/migrations.ts`):
 
 | Grupo | Tabelas |
 |---|---|
@@ -58,7 +63,10 @@ Não existe dependência de serviços externos para as funções principais. Os 
 | Fios | `intention_threads`, `intention_steps` |
 | Projetos | `projects`, `project_files` |
 | Provedores | `providers` |
+| Roteamento (migração 2) | `provider_metrics`, `routing_decisions` |
 | Controle | `_migrations` |
+
+Migração 1 (`initial_schema`): 15 tabelas de dados. Migração 2 (`universal_intelligence_routing`): adiciona `user_settings.routing_strategy` e as tabelas `provider_metrics` e `routing_decisions`, sem alterar dados existentes.
 
 Todas as tabelas de dados têm `user_id` e as consultas filtram por ele. Chaves estrangeiras usam `ON DELETE CASCADE` para que a exclusão da conta remova os dados associados. `providers` tem restrição única `(user_id, provider)`.
 
@@ -72,14 +80,18 @@ As migrações são aplicadas de forma preguiçosa e idempotente por `ensureMigr
 ## Fluxo do chat
 
 1. `POST /api/chat` valida sessão, origem e corpo; `core/chat.ts` cria ou reutiliza a conversa, salva a mensagem do usuário e carrega até 12 turnos anteriores.
-2. `core/engine.ts` classifica a intenção por regras determinísticas:
-   - plano/Fio de Intenção → `createThread` + `runThread` (pode retornar `awaiting_approval`);
-   - JSON, CSV, código, documento, matemática → delega ao agente especializado com uma ferramenta registrada;
-   - memória (salvar/consultar), projetos (listar/criar), provedores, ajuda e saudação;
-   - conversa geral → provedor externo resolvido (`auto` → padrão das configurações → provedor ativo ou local). Falha externa gera fallback local com `fallbackFrom` e `notice`.
+2. `core/engine.ts` delega ao `IntelligenceCore` (`intelligence/intelligence-core.ts`):
+   - `TaskClassifier` identifica categoria, complexidade, intenção, formato pedido e capacidades necessárias;
+   - `ProviderRegistry` lista motor local (sempre disponível) e provedores externos ativos com chave;
+   - `SmartRouter` pontua todos com `ProviderScoring` (indicadores observados neutros sem histórico) e ordena os elegíveis conforme a estratégia (`adaptive`, `local_first` ou `single`/manual);
+   - `FallbackManager` executa o próximo candidato. No motor local (`core/local-engine.ts`), planos/Fios de Intenção, JSON, CSV, código, documento, matemática, memória, projetos, provedores, ajuda e saudação seguem as regras determinísticas e os agentes; em provedor externo, o `ContextManager` monta histórico, resumo, memória relevante e redige segredos antes da chamada HTTP;
+   - `ResponseEvaluator` verifica a resposta e o `FallbackManager` tenta outro provedor em falha ou resultado inadequado, com no máximo 4 tentativas;
+   - `RoutingAnalytics` registra tentativas e decisão; o resultado inclui `routing` com provedor, motor, motivo, tempo, tentativas, custo estimado, categoria e avaliação.
 3. O agente é executado por `runAgent`, que valida permissão da ferramenta, executa, registra `agent_executions` e retorna resumo, dados e limitações.
-4. A resposta é salva em `messages` com metadados (`provider`, `model`, `intent`, `structured`, `agents`, `toolsUsed`, `threadId`, `limitations`, `notice`, `fallbackFrom`, `totalTokens`).
+4. A resposta final é salva uma única vez em `messages` com metadados (`provider`, `model`, `intent`, `structured`, `agents`, `toolsUsed`, `threadId`, `limitations`, `notice`, `fallbackFrom`, `totalTokens`, `routing`).
 5. Se a memória contextual está ativa, o contexto recente é salvo em `memories` (curto prazo, um registro por conversa, expiração de 7 dias).
+
+Detalhes do roteamento, pontuação, avaliação, privacidade de contexto e registro de alterações estão em [INTELLIGENCE.md](INTELLIGENCE.md).
 
 ## Fios de Intenção
 

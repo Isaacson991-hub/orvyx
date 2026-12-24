@@ -109,12 +109,23 @@ describe("provedores externos opcionais e criptografia", () => {
     expect(external.totalTokens).toBe(42);
     expect(external.model).toBe("gemini-2.5-flash");
 
-    // O provedor externo recebe apenas conversa; tarefas determinísticas não o chamam.
+    // Liberdade universal: a seleção manual envia qualquer categoria ao provedor escolhido.
+    // A resposta simulada não contém valor numérico; a avaliação rejeita e o motor local resolve no fallback.
     const callCount = fetchMock.mock.calls.length;
-    const math = await processWithEngine({ userId: user.id, message: "calcule 6 * 7", provider: "gemini" });
-    expect(math.provider).toBe("local");
-    expect(math.reply).toContain("42");
-    expect(fetchMock.mock.calls.length).toBe(callCount);
+    const manualMath = await processWithEngine({ userId: user.id, message: "calcule 6 * 7", provider: "gemini" });
+    expect(fetchMock.mock.calls.length).toBe(callCount + 1);
+    expect(manualMath.provider).toBe("local");
+    expect(manualMath.reply).toContain("42");
+    expect(manualMath.fallbackFrom).toBe("gemini");
+    expect(manualMath.notice).toContain("falhou");
+    expect(manualMath.routing?.status).toBe("completed_with_fallback");
+    expect(manualMath.routing?.attempts.map((attempt) => attempt.provider)).toEqual(["gemini", "local"]);
+    // No modo automático, a tarefa determinística é resolvida pelo motor local sem chamar provedor externo.
+    const autoMath = await processWithEngine({ userId: user.id, message: "calcule 6 * 7", provider: "auto" });
+    expect(autoMath.provider).toBe("local");
+    expect(autoMath.reply).toContain("42");
+    expect(fetchMock.mock.calls.length).toBe(callCount + 1);
+    expect(autoMath.routing?.attemptsCount).toBe(1);
 
     // Falha do provedor: fallback local com aviso explícito, sem simular a resposta externa.
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("network down"))));

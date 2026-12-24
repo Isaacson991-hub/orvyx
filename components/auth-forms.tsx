@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck, TriangleAlert } from "lucide-react";
 import { api, errorMessage } from "@/lib/client";
@@ -91,6 +92,7 @@ function RecoveryReveal({ code, title, text, cta, href }: { code: string; title:
 }
 
 export function LoginForm() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -103,7 +105,8 @@ export function LoginForm() {
     setError(null);
     try {
       await api("/api/auth/login", { method: "POST", body: { email, password }, redirectOn401: false });
-      window.location.assign("/dashboard");
+      router.push("/dashboard");
+      router.refresh();
     } catch (err) {
       setError(errorMessage(err));
       setLoading(false);
@@ -115,7 +118,7 @@ export function LoginForm() {
       <div className="eyebrow">Acessar</div>
       <h1 className="mt-2 text-[28px] font-extrabold tracking-[-0.035em]">Bem-vindo de volta</h1>
       <p className="mt-2 text-[14px] leading-relaxed text-[var(--muted)]">Entre para continuar seus projetos, conversas e Fios de Intenção.</p>
-      <form onSubmit={onSubmit} className="mt-7" noValidate>
+      <form onSubmit={onSubmit} method="post" className="mt-7" noValidate>
         <FormError message={error} />
         <div className="field">
           <label className="label" htmlFor="login-email">
@@ -197,7 +200,7 @@ export function RegisterForm() {
       <div className="eyebrow">Começar agora</div>
       <h1 className="mt-2 text-[28px] font-extrabold tracking-[-0.035em]">Crie sua conta</h1>
       <p className="mt-2 text-[14px] leading-relaxed text-[var(--muted)]">Funciona sem chaves de API. Você pode ativar provedores externos depois, se quiser.</p>
-      <form onSubmit={onSubmit} className="mt-7" noValidate>
+      <form onSubmit={onSubmit} method="post" className="mt-7" noValidate>
         <FormError message={error} />
         <div className="field">
           <label className="label" htmlFor="register-name">
@@ -280,7 +283,7 @@ export function ForgotForm() {
       <p className="mt-2 text-[14px] leading-relaxed text-[var(--muted)]">
         A ORVYX não envia e-mails. Use o código de recuperação que você recebeu ao criar a conta. Cada código funciona uma vez e será substituído por um novo.
       </p>
-      <form onSubmit={onSubmit} className="mt-7" noValidate>
+      <form onSubmit={onSubmit} method="post" className="mt-7" noValidate>
         <FormError message={error} />
         <div className="field">
           <label className="label" htmlFor="forgot-email">

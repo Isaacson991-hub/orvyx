@@ -2,7 +2,7 @@ import { ensureMigrated } from "@/database";
 import { nowIso } from "@/database/types";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { getUserSettings, PROVIDER_IDS, type ProviderId } from "@/lib/settings";
-import { badRequest, conflict, oneOf, optionalString } from "@/lib/validation";
+import { badRequest, oneOf, optionalString } from "@/lib/validation";
 import { callExternalProvider, ChatTurn, ExternalReply, ProviderRequestError, testExternalProviderConnection, type ExternalProviderId } from "./external";
 
 export interface ProviderMeta {
@@ -28,7 +28,7 @@ export const PROVIDER_META: Record<ProviderId, ProviderMeta> = {
   gemini: {
     id: "gemini",
     name: "Google Gemini",
-    tagline: "Conversa geral via API do Google. Opcional; falhas fazem fallback para o motor local.",
+    tagline: "Opcional. Responde a qualquer categoria via API do Google; falhas acionam o fallback do Smart Router.",
     requiresKey: true,
     defaultModel: "gemini-2.5-flash",
     defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
@@ -37,7 +37,7 @@ export const PROVIDER_META: Record<ProviderId, ProviderMeta> = {
   groq: {
     id: "groq",
     name: "Groq",
-    tagline: "Inferência rápida em modelos abertos via API compatível com OpenAI.",
+    tagline: "Opcional. Inferência rápida em modelos abertos via API compatível com OpenAI; elegível para qualquer categoria.",
     requiresKey: true,
     defaultModel: "llama-3.3-70b-versatile",
     defaultBaseUrl: "https://api.groq.com/openai/v1",
@@ -46,7 +46,7 @@ export const PROVIDER_META: Record<ProviderId, ProviderMeta> = {
   openrouter: {
     id: "openrouter",
     name: "OpenRouter",
-    tagline: "Acesso a vários modelos por uma única API compatível com OpenAI.",
+    tagline: "Opcional. Acesso a vários modelos por uma única API compatível com OpenAI; elegível para qualquer categoria.",
     requiresKey: true,
     defaultModel: "openai/gpt-4o-mini",
     defaultBaseUrl: "https://openrouter.ai/api/v1",
@@ -292,7 +292,6 @@ export async function generateWithExternal(
   provider: ExternalProviderId,
   input: { system: string; turns: ChatTurn[]; signal?: AbortSignal },
 ): Promise<ExternalReply> {
-  const db = await ensureMigrated();
   const row = await getRow(userId, provider);
   if (!row?.api_key_encrypted || !row.enabled) throw new ProviderRequestError("Provedor não configurado ou desativado.");
   let apiKey: string;

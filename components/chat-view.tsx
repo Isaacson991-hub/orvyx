@@ -9,9 +9,7 @@ import {
   ChevronDown,
   Code2,
   Database,
-  FolderKanban,
   FolderPlus,
-  MessageSquare,
   Paperclip,
   PanelLeft,
   Plus,
@@ -50,6 +48,53 @@ interface Structured {
   data: unknown;
 }
 
+interface RoutingAttempt {
+  provider: string;
+  providerName: string;
+  model?: string | null;
+  status: string;
+  durationMs: number;
+  quality?: number;
+  error?: string | null;
+  reason?: string | null;
+  estimatedCostUsd?: number | null;
+  tokens?: number | null;
+}
+
+interface RoutingCandidate {
+  provider: string;
+  name: string;
+  score: number;
+  available: boolean;
+  coolingDown?: boolean;
+  selected?: boolean;
+  reason: string;
+}
+
+interface RoutingInfo {
+  strategy: string;
+  requested: string;
+  selectedProvider: string;
+  selectedName: string;
+  engine: string;
+  reason: string;
+  status: string;
+  durationMs: number;
+  attempts: RoutingAttempt[];
+  attemptsCount: number;
+  estimatedCostUsd: number | null;
+  category: string;
+  categoryLabel: string;
+  complexity: string;
+  taskIntent?: string;
+  requiredCapabilities?: string[];
+  requestedFormat?: string;
+  evaluation?: { ok: boolean; score: number; issues: string[] };
+  candidates?: RoutingCandidate[];
+  context?: { historyTurns: number; memoryItems: number; estimatedTokens: number; redactions: number; truncatedHistory: number };
+  decisionId?: string;
+}
+
 interface ChatMeta {
   provider?: string;
   model?: string;
@@ -61,6 +106,7 @@ interface ChatMeta {
   limitations?: string[];
   notice?: string | null;
   fallbackFrom?: string | null;
+  routing?: RoutingInfo | null;
 }
 
 interface ChatMessage {
@@ -103,7 +149,115 @@ function agentTone(status: string): UiTone {
 }
 
 function providerLabel(id: string): string {
-  return { local: "Motor local", gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter", auto: "Automático" }[id] ?? id;
+  return { local: "Motor local", gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter", auto: "Automático", local_first: "Local First" }[id] ?? id;
+}
+
+function formatRoutingCost(cost: number | null | undefined): string {
+  if (cost === null || cost === undefined || !Number.isFinite(cost)) return "não disponível";
+  if (cost === 0) return "US$ 0";
+  if (cost < 0.01) return `US$ ${cost.toFixed(6).replace(/0+$/, "").replace(/\.$/, "")}`;
+  return `US$ ${cost.toFixed(4)}`;
+}
+
+const ROUTING_STRATEGY_LABELS: Record<string, string> = {
+  adaptive: "Automático (adaptativo)",
+  local_first: "Local First",
+  single: "Provedor único",
+};
+
+const ROUTING_STATUS_LABELS: Record<string, string> = {
+  completed: "Concluído",
+  completed_with_fallback: "Concluído com fallback",
+  completed_with_limitations: "Concluído com limitações",
+  failed: "Falhou",
+};
+
+const ATTEMPT_STATUS_LABELS: Record<string, string> = {
+  success: "sucesso",
+  failed: "falhou",
+  inadequate: "resultado inadequado",
+  skipped: "ignorado",
+};
+
+function RoutingTrace({ routing }: { routing: RoutingInfo }) {
+  const candidates = routing.candidates ?? [];
+  const attempts = routing.attempts ?? [];
+  return (
+    <details className="group mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-[11.5px] font-semibold text-[var(--muted)]">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Workflow size={13} className="flex-none text-[var(--accent-strong)]" />
+          <span className="truncate">Roteamento: {routing.selectedName} · {routing.durationMs} ms · {routing.attemptsCount} tentativa(s)</span>
+        </span>
+        <ChevronDown size={14} className="flex-none transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-3 border-t border-[var(--border)] px-3 py-2.5 text-[11.5px] leading-relaxed text-[var(--muted)]">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <MiniStat label="Provedor" value={routing.selectedName} />
+          <MiniStat label="Motor" value={routing.engine} />
+          <MiniStat label="Estratégia" value={ROUTING_STRATEGY_LABELS[routing.strategy] ?? routing.strategy} />
+          <MiniStat label="Estado" value={ROUTING_STATUS_LABELS[routing.status] ?? routing.status} />
+          <MiniStat label="Categoria" value={routing.categoryLabel} />
+          <MiniStat label="Complexidade" value={routing.complexity === "high" ? "alta" : routing.complexity === "medium" ? "média" : "baixa"} />
+          <MiniStat label="Tentativas" value={routing.attemptsCount} />
+          <MiniStat label="Custo estimado" value={formatRoutingCost(routing.estimatedCostUsd)} />
+        </div>
+        <div>
+          <div className="mb-1 text-[10.5px] font-bold uppercase tracking-[0.09em] text-[var(--faint)]">Motivo da seleção</div>
+          <p className="text-[12px] text-[var(--text-soft)]">{routing.reason}</p>
+        </div>
+        {attempts.length ? (
+          <div>
+            <div className="mb-1 text-[10.5px] font-bold uppercase tracking-[0.09em] text-[var(--faint)]">Tentativas</div>
+            <ul className="space-y-1">
+              {attempts.map((attempt, index) => (
+                <li key={`${attempt.provider}-${index}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className={`badge badge-${attempt.status === "success" ? "green" : attempt.status === "failed" ? "red" : "amber"} !min-h-[20px] !px-2 !text-[10px]`}>
+                    {ATTEMPT_STATUS_LABELS[attempt.status] ?? attempt.status}
+                  </span>
+                  <span className="font-semibold text-[var(--text-soft)]">{attempt.providerName}</span>
+                  {attempt.model ? <span className="font-mono text-[10.5px] text-[var(--faint)]">{attempt.model}</span> : null}
+                  <span className="font-mono text-[10.5px] text-[var(--faint)]">{attempt.durationMs} ms</span>
+                  {attempt.error || attempt.reason ? <span className="w-full text-[11px] text-[var(--muted)]">{attempt.error || attempt.reason}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {candidates.length ? (
+          <div>
+            <div className="mb-1 text-[10.5px] font-bold uppercase tracking-[0.09em] text-[var(--faint)]">Pontuação dos motores elegíveis</div>
+            <ul className="space-y-1">
+              {candidates.map((candidate) => (
+                <li key={candidate.provider} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className={`badge badge-${candidate.selected ? "violet" : candidate.available ? "gray" : "amber"} !min-h-[20px] !px-2 !text-[10px]`}>
+                    {candidate.name}
+                  </span>
+                  <span className="font-mono text-[10.5px] text-[var(--faint)]">adequação {candidate.score.toFixed(2)}</span>
+                  {!candidate.available ? <span className="text-[10.5px] text-[var(--warning)]">indisponível</span> : null}
+                  {candidate.coolingDown ? <span className="text-[10.5px] text-[var(--warning)]">em espera curta</span> : null}
+                  <span className="w-full truncate text-[10.5px] text-[var(--faint)]">{candidate.reason}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {routing.evaluation && !routing.evaluation.ok && routing.evaluation.issues?.length ? (
+          <div className="notice notice-warn text-[11.5px]">
+            <TriangleAlert size={14} className="mt-0.5 flex-none" />
+            <span>{routing.evaluation.issues.join(" ")}</span>
+          </div>
+        ) : null}
+        {routing.context ? (
+          <p className="font-mono text-[10.5px] text-[var(--faint)]">
+            contexto: {routing.context.historyTurns} turno(s) · {routing.context.memoryItems} memória(s) · ~{routing.context.estimatedTokens} tokens
+            {routing.context.truncatedHistory ? ` · ${routing.context.truncatedHistory} turno(s) resumido(s)` : ""}
+            {routing.context.redactions ? ` · ${routing.context.redactions} segredo(s) redigido(s)` : ""}
+          </p>
+        ) : null}
+      </div>
+    </details>
+  );
 }
 
 function intentLabel(intent?: string): string {
@@ -486,6 +640,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
   const limitations = meta.limitations ?? [];
   const structured = meta.structured ?? null;
   const provider = meta.provider ?? "local";
+  const routing = meta.routing ?? null;
   return (
     <div className="msg-assistant">
       <div className="flex items-start gap-3">
@@ -511,6 +666,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
               <StructuredResult structured={structured} />
             </div>
           ) : null}
+          {routing ? <RoutingTrace routing={routing} /> : null}
           {limitations.filter((l) => l !== meta.notice).length ? (
             <ul className="mt-2.5 space-y-1 text-[11.5px] leading-relaxed text-[var(--faint)]">
               {limitations.filter((l) => l !== meta.notice).map((limitation, index) => (
@@ -625,7 +781,6 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
       // eslint-disable-next-line react-hooks/set-state-in-effect
       void loadConversation(initialConversationId);
     } else if (!sendingRef.current) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       resetConversation();
     }
     // Apenas mudanças na conversa pedida pela navegação disparam este efeito.
@@ -634,7 +789,7 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
 
   useEffect(() => {
     const node = scrollRef.current;
-    if (!node) return;
+    if (!node || (!messages.length && !sending)) return;
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages, sending]);
 
@@ -821,7 +976,7 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
               <div className="min-w-0">
                 <h1 className="truncate text-[14px] font-bold tracking-[-0.01em] text-[var(--text)] md:text-[15px]">{currentConversation?.title ?? "Nova conversa"}</h1>
                 <p className="hidden text-[11.5px] text-[var(--muted)] sm:block">
-                  {conversationId ? `${messages.length} mensagem(ns) · histórico persistente` : "Motor local pronto · sem chave de API"}
+                  {conversationId ? `${messages.length} mensagem(ns) · histórico persistente` : "Roteamento adaptativo pronto · motor local sempre disponível"}
                 </p>
               </div>
             </div>
@@ -834,10 +989,11 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
                 className="select input-sm !h-9 w-[128px] !rounded-[10px] !py-0 !text-[12px] sm:w-[172px]"
                 value={provider}
                 onChange={(event) => setProvider(event.target.value)}
-                title="Motor usado para conversa aberta. Tarefas determinísticas sempre usam o motor local."
+                title="Como a ORVYX escolhe o motor nesta conversa. Automático usa roteamento adaptativo; Local First tenta o motor local antes de provedores externos; uma escolha manual prioriza aquele provedor."
               >
-                <option value="auto">Automático (padrão)</option>
-                <option value="local">Motor local ORVYX</option>
+                <option value="auto">Automático (adaptativo)</option>
+                <option value="local_first">Local First</option>
+                <option value="local">Somente motor local</option>
                 {providers
                   .filter((p) => p.id !== "local")
                   .map((p) => (
@@ -867,7 +1023,7 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
                   </span>
                   <h2 className="mt-5 text-[22px] font-extrabold tracking-[-0.035em] sm:text-[26px]">O que vamos executar?</h2>
                   <p className="mt-2 max-w-[520px] text-[13.5px] leading-relaxed text-[var(--muted)]">
-                    O motor local executa matemática, análise de CSV e JSON, revisão estática de código, memória, projetos e Fios de Intenção. Para conversa aberta, ative um provedor externo em Provedores.
+                    O motor local executa matemática, análise de CSV e JSON, revisão estática de código, memória, projetos e Fios de Intenção. Para respostas de texto livre, ative um provedor externo em Provedores; o Smart Router escolhe o motor mais adequado a cada tarefa.
                   </p>
                   <div className="mt-6 grid w-full max-w-[680px] grid-cols-1 gap-2 sm:grid-cols-2">
                     {SUGGESTIONS.map((item) => (
@@ -957,7 +1113,7 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
               </div>
             </div>
             <p className="mx-auto mt-2 max-w-[820px] px-1 text-center text-[10.5px] leading-relaxed text-[var(--faint)]">
-              Motor local determinístico: não gera texto livre nem inventa execução. Provedores externos são opcionais e recebem apenas o texto enviado quando selecionados.
+              No modo automático, a ORVYX escolhe entre o motor local e provedores externos ativos pela adequação à tarefa. O motor local é determinístico e não inventa execução. Provedores externos recebem apenas o contexto necessário e não recebem segredos evidentes.
             </p>
           </div>
         </section>

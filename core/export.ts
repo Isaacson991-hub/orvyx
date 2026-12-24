@@ -32,6 +32,8 @@ export async function exportUserData(userId: string) {
     [userId],
   );
   const providers = await db.all("SELECT provider, enabled, model, base_url, last_tested_at, last_status, last_error, created_at, updated_at FROM providers WHERE user_id = ? ORDER BY provider", [userId]);
+  const providerMetrics = await db.all("SELECT provider, category, attempts, successes, failures, quality_sum, latency_sum_ms, tokens_sum, cost_sum_usd, consecutive_failures, last_success_at, last_failure_at, last_error, updated_at FROM provider_metrics WHERE user_id = ? ORDER BY provider, category", [userId]);
+  const routingDecisions = await db.all<{ candidates: string; attempts: string; evaluation: string }>("SELECT id, conversation_id, strategy, category, complexity, task_intent, requested, selected_provider, candidates, attempts, status, duration_ms, estimated_cost_usd, evaluation, created_at FROM routing_decisions WHERE user_id = ? ORDER BY created_at", [userId]);
   const auditLogs = await db.all<{ metadata: string }>("SELECT id, action, resource, resource_id, metadata, created_at FROM audit_logs WHERE user_id = ? ORDER BY created_at", [userId]);
 
   return {
@@ -49,6 +51,8 @@ export async function exportUserData(userId: string) {
     agentExecutions: agentExecutions.map((e) => ({ ...e, input: parseMaybe(e.input), output: parseMaybe(e.output) })),
     toolExecutions: toolExecutions.map((e) => ({ ...e, input: parseMaybe(e.input), output: parseMaybe(e.output) })),
     providers,
+    providerMetrics,
+    routingDecisions: routingDecisions.map((d) => ({ ...d, candidates: parseMaybe(d.candidates), attempts: parseMaybe(d.attempts), evaluation: parseMaybe(d.evaluation) })),
     auditLogs: auditLogs.map((a) => ({ ...a, metadata: parseMaybe(a.metadata) })),
   };
 }

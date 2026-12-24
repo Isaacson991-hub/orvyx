@@ -125,7 +125,6 @@ export function analyzeCode(code: string, languageHint?: string): CodeAnalysis {
   const weights: Record<CodeFinding["severity"], number> = { high: 10, medium: 4, low: 1, info: 0 };
   const score = findings.reduce((acc, finding) => acc + weights[finding.severity], 0);
   const highCount = findings.filter((f) => f.severity === "high").length;
-  const mediumCount = findings.filter((f) => f.severity === "medium").length;
   const verdict: CodeAnalysis["verdict"] = highCount > 0 ? "atenção" : score > 0 ? "revisar" : "sem achados relevantes";
 
   return {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Bot,
@@ -94,6 +94,7 @@ function UserBlock({ user, onLogout, loggingOut, error }: { user: { name: string
 
 export function AppShell({ user, children }: { user: { name: string; email: string; role: string }; children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -113,7 +114,8 @@ export function AppShell({ user, children }: { user: { name: string; email: stri
     setLogoutError(null);
     try {
       await api("/api/auth/logout", { method: "POST", redirectOn401: false });
-      window.location.assign("/login");
+      router.push("/login");
+      router.refresh();
     } catch (error) {
       setLogoutError(errorMessage(error));
       setLoggingOut(false);

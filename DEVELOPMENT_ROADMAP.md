@@ -15,6 +15,8 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 | 9. GitHub | [x] | Código enviado para `main`, árvore remota verificada (161 arquivos idênticos) e CI aprovada. |
 | 10. Publicação | [x] | D1 em preview/produção, build OpenNext 1.20.12, deploy, segredo, produção publicada e validada. |
 | 11. Validação final | [x] | Produção testada ponta a ponta; documentação e relatório final. |
+| 12. Inteligência universal | [x] | Smart Router, 12 módulos em `intelligence/`, estratégias Adaptive/Local First/Single Provider, pontuação adaptativa, avaliação, fallback, contexto com privacidade, transparência na UI e analytics; migração 2. Auditado em 2026-12-24 (65 testes, smoke 40/40, ESLint 0/0, revisão visual móvel e desktop). |
+| 13. Deploy da inteligência universal | [~] | Commitar/enviar ao GitHub, reconstruir com `prepare_next`, aplicar migração 2 em D1 e validar preview/produção; estado final registrado em `docs/CONTINUITY.md`. |
 
 ## Marcos concluídos
 
@@ -26,9 +28,13 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 - [x] Teste de fumaça 33/33 em produção.
 - [x] Documentação técnica completa e workflow de CI.
 - [x] Push final no GitHub com código verificado (161 arquivos, zero divergências, CI aprovada).
+- [x] Smart Router universal implementado e verificado localmente (build, 65 testes, smoke 40/40, ESLint 0 avisos, revisão visual).
+- [~] Publicar a versão com Smart Router e migração 2 em preview/produção e enviar ao GitHub (em andamento em 2026-12-24).
 
 ## Próximos passos possíveis (não solicitados nesta entrega)
 
+- [ ] Backup exportado do D1 remoto antes de novas migrações (sem credenciais Cloudflare/wrangler na sessão; migração 2 é aditiva e validada em cópia v1).
+- [ ] Teste de resposta bem-sucedida com credencial externa real válida (a chave Groq disponível retornou 401).
 - [ ] Serviço de e-mail para verificação de conta e recuperação de senha.
 - [ ] Isolamento visual (screenshots automatizados) em diferentes tamanhos de tela.
 - [ ] Exportação/importação de projetos e conversas.

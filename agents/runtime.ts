@@ -56,11 +56,6 @@ function defaultInvocation(agentId: AgentId, task: string, objective: string): {
   }
 }
 
-function previousList(previous: AgentContextItem[]): string {
-  if (!previous.length) return "Nenhum resultado anterior.";
-  return previous.map((item, index) => `${index + 1}. [${item.agentId}] ${item.title}: ${item.summary}`).join("\n");
-}
-
 function reviewPrevious(previous: AgentContextItem[]): { verdict: string; checks: { item: string; status: "ok" | "warn" | "gap"; note: string }[]; attentionPoints: number } {
   const checks: { item: string; status: "ok" | "warn" | "gap"; note: string }[] = [];
   if (!previous.length) {

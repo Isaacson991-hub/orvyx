@@ -63,6 +63,12 @@ function tokenize(input: string): Token[] {
       tokens.push({ type: "ident", value: input.slice(start, i).toLowerCase(), pos: start });
       continue;
     }
+    if (ch === "*" && input[i + 1] === "*") {
+      // Aceita a notação comum ** como sinônimo de ^ (ex.: 2 ** 10).
+      tokens.push({ type: "op", value: "^", pos: i });
+      i += 2;
+      continue;
+    }
     if ("+-*/%^".includes(ch)) {
       tokens.push({ type: "op", value: ch, pos: i++ });
       continue;

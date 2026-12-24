@@ -43,7 +43,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   const envelope = data as { ok?: boolean; data?: T; error?: { code?: string; message?: string; details?: unknown } } | null;
   if (!response.ok || !envelope?.ok) {
     if (response.status === 401 && redirectOn401 && typeof window !== "undefined") {
-      window.location.href = "/login";
+      window.location.replace("/login");
     }
     throw new ApiClientError(envelope?.error?.message || "Não foi possível concluir a operação.", response.status, envelope?.error?.code || "ERROR", envelope?.error?.details);
   }

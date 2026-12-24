@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Check, Database, Download, KeyRound, Lock, Palette, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert, User } from "lucide-react";
 import { Badge, CopyButton, ErrorBanner, LoadingBlock, Modal, PageHeader, Spinner } from "@/components/ui";
@@ -9,6 +10,7 @@ import { api, errorMessage, formatDate } from "@/lib/client";
 type Theme = "obsidian" | "ivory";
 type Accent = "violet" | "ice" | "aurora";
 type DefaultProvider = "auto" | "local" | "gemini" | "groq" | "openrouter";
+type RoutingStrategy = "adaptive" | "local_first" | "single";
 
 interface UserProfile {
   id: string;
@@ -23,6 +25,7 @@ interface Settings {
   accent: Accent;
   reducedMotion: boolean;
   defaultProvider: DefaultProvider;
+  routingStrategy: RoutingStrategy;
   memoryEnabled: boolean;
   bio: string;
   updatedAt: string;
@@ -45,14 +48,21 @@ const ACCENTS: { id: Accent; name: string; color: string; description: string }[
 ];
 
 const DEFAULT_PROVIDERS: { id: DefaultProvider; label: string; hint: string }[] = [
-  { id: "auto", label: "Automático (recomendado)", hint: "Usa o motor local. Só usa um provedor externo se você selecioná-lo no chat." },
-  { id: "local", label: "Motor local ORVYX", hint: "Sempre local, sem internet e sem custo. Conversa aberta limitada ao que o motor consegue reconhecer." },
-  { id: "gemini", label: "Google Gemini", hint: "Requer provedor ativo com chave configurada. Em falha, faz fallback para o motor local." },
-  { id: "groq", label: "Groq", hint: "Requer provedor ativo com chave configurada. Em falha, faz fallback para o motor local." },
-  { id: "openrouter", label: "OpenRouter", hint: "Requer provedor ativo com chave configurada. Em falha, faz fallback para o motor local." },
+  { id: "auto", label: "Automático (roteamento adaptativo)", hint: "Escolhe entre o motor local e provedores externos ativos pela maior adequação à solicitação e pelo histórico observado. Funciona sem escolher modelo." },
+  { id: "local", label: "Somente motor local ORVYX", hint: "Sempre local, sem internet e sem custo. Tarefas de texto livre ficam limitadas ao que o motor consegue reconhecer." },
+  { id: "gemini", label: "Google Gemini (preferencial)", hint: "Provedor preferencial quando ativo e com chave. Em falha ou resultado inadequado, outro provedor elegível ou o motor local assume." },
+  { id: "groq", label: "Groq (preferencial)", hint: "Provedor preferencial quando ativo e com chave. Em falha ou resultado inadequado, outro provedor elegível ou o motor local assume." },
+  { id: "openrouter", label: "OpenRouter (preferencial)", hint: "Provedor preferencial quando ativo e com chave. Em falha ou resultado inadequado, outro provedor elegível ou o motor local assume." },
+];
+
+const ROUTING_STRATEGIES: { id: RoutingStrategy; label: string; hint: string }[] = [
+  { id: "adaptive", label: "Automático (Adaptive Routing)", hint: "Padrão. Pontua motor local e provedores ativos por adequação, qualidade observada, latência, custo, contexto e disponibilidade." },
+  { id: "local_first", label: "Local First", hint: "Tenta o motor local primeiro e encaminha a provedores externos quando a tarefa excede o que ele resolve com confiança." },
+  { id: "single", label: "Single Provider (melhor pontuação)", hint: "Escolhe o provedor de maior pontuação como primeiro; outros elegíveis assumem apenas em falha ou resultado inadequado." },
 ];
 
 export function SettingsView() {
+  const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,6 +81,7 @@ export function SettingsView() {
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
 
   const [defaultProvider, setDefaultProvider] = useState<DefaultProvider>("auto");
+  const [routingStrategy, setRoutingStrategy] = useState<RoutingStrategy>("adaptive");
   const [memoryEnabled, setMemoryEnabled] = useState(true);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsError, setPrefsError] = useState<string | null>(null);
@@ -103,6 +114,7 @@ export function SettingsView() {
     setAccent(data.settings.accent);
     setReducedMotion(data.settings.reducedMotion);
     setDefaultProvider(data.settings.defaultProvider);
+    setRoutingStrategy(data.settings.routingStrategy ?? "adaptive");
     setMemoryEnabled(data.settings.memoryEnabled);
     applyAppearance(data.settings.theme, data.settings.accent, data.settings.reducedMotion);
   }, []);
@@ -178,7 +190,7 @@ export function SettingsView() {
     setFeedback(null);
     setSavingPrefs(true);
     try {
-      const data = await api<{ user: UserProfile; settings: Settings }>("/api/settings", { method: "PUT", body: { defaultProvider, memoryEnabled } });
+      const data = await api<{ user: UserProfile; settings: Settings }>("/api/settings", { method: "PUT", body: { defaultProvider, routingStrategy, memoryEnabled } });
       hydrate(data);
       setFeedback({ kind: "success", text: "Preferências salvas." });
     } catch (err) {
@@ -266,7 +278,8 @@ export function SettingsView() {
     setDeleting(true);
     try {
       await api("/api/account", { method: "DELETE", body: { password: deletePassword } });
-      window.location.assign("/login");
+      router.push("/login");
+      router.refresh();
     } catch (err) {
       setDeleteError(errorMessage(err));
       setDeleting(false);
@@ -419,7 +432,7 @@ export function SettingsView() {
             <span className="grid h-10 w-10 flex-none place-items-center rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--accent-strong)]"><SlidersHorizontal size={18} /></span>
             <div>
               <h2 className="section-title !mb-0">Preferências do motor</h2>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--muted)]">Define qual motor atende conversa aberta e se a memória contextual é usada.</p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--muted)]">Define a estratégia de roteamento entre motor local e provedores, o provedor padrão e se a memória contextual é usada.</p>
             </div>
           </div>
           <form onSubmit={savePreferences}>
@@ -431,6 +444,13 @@ export function SettingsView() {
               </select>
               <p className="hint">{DEFAULT_PROVIDERS.find((item) => item.id === defaultProvider)?.hint}</p>
             </div>
+            <div className="field">
+              <label className="label" htmlFor="pref-strategy">Estratégia de roteamento (em Automático)</label>
+              <select id="pref-strategy" className="select" value={routingStrategy} onChange={(e) => setRoutingStrategy(e.target.value as RoutingStrategy)}>
+                {ROUTING_STRATEGIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+              <p className="hint">{ROUTING_STRATEGIES.find((item) => item.id === routingStrategy)?.hint}</p>
+            </div>
             <label className="checkbox-row mb-2">
               <input type="checkbox" checked={memoryEnabled} onChange={(e) => setMemoryEnabled(e.target.checked)} />
               <span>Usar memória contextual nas conversas</span>
@@ -439,7 +459,7 @@ export function SettingsView() {
               Quando ativa, perguntas podem recuperar trechos da sua memória de longo prazo e o contexto recente é salvo na memória de curto prazo. Desativar impede novas gravações automáticas e consultas contextuais; os registros existentes continuam visíveis e gerenciáveis em <strong>Memória</strong>.
             </p>
             <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
-              <span className="text-[11.5px] text-[var(--faint)]">Tarefas determinísticas usam sempre o motor local, independentemente desta escolha.</span>
+              <span className="text-[11.5px] text-[var(--faint)]">No roteamento adaptativo, tarefas determinísticas são priorizadas pelo motor local; a seleção manual e o Local First seguem suas escolhas.</span>
               <button type="submit" className="btn btn-primary btn-sm" disabled={savingPrefs}>{savingPrefs ? <Spinner size={14} /> : <Check size={14} />} Salvar preferências</button>
             </div>
           </form>

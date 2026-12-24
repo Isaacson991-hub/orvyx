@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { assertSameOrigin, clientIp, errorResponse, ok, readJson } from "@/lib/api";
+import { assertSameOrigin, errorResponse, ok, readJson } from "@/lib/api";
 import { regenerateRecoveryCode, requireUser } from "@/lib/auth";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { requireString } from "@/lib/validation";

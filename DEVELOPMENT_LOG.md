@@ -6,7 +6,7 @@
 - 06:37 — Repositório GitHub `Isaacson991-hub/orvyx` criado via integração (público, branch padrão `main`, vazio). Site `orvyx` criado no Freebuff Sites (ID `9f65b92f-102b-4d86-bcbc-49e07518df73`).
 - 06:47 — Base manual criada (package.json, tsconfig, next.config, Tailwind/PostCSS, ESLint, Vitest, .gitignore, .env.example); `create-next-app` não conseguiu escrever na pasta.
 - 06:50 — Dependências instaladas: next 16.5.3, react 19.3.1, typescript 6.0.3, tailwindcss 4.3.5, vitest 5.1.2, sharp, tsx, lucide-react, fontes Manrope e JetBrains Mono.
-- 06:54–07:00 — Camada de dados: migração v1 (16 tabelas de dados + `_migrations`), adaptadores SQLite (`node:sqlite`) e D1.
+- 06:54–07:00 — Camada de dados: migração v1 (15 tabelas de dados + `_migrations`), adaptadores SQLite (`node:sqlite`) e D1.
 - 07:00–07:07 — Segurança base: PBKDF2-SHA256, recuperação por código de uso único, AES-GCM para chaves, validação, erro de API, rate limit no banco, autenticação/sessão, configurações.
 - 07:07–07:27 — Núcleo determinístico: matemática segura, CSV/JSON, análise estática de código, organização de documentos, blueprints, planejador.
 - 07:27–07:35 — Memória em três camadas, projetos/arquivos, nove agentes e runtime com registro de execuções.
@@ -44,7 +44,7 @@
 
 - Commit local `7385b38` criado com 161 arquivos; conferido que `.env`, `.secrets/`, `data/`, `node_modules`, `.next`, `.open-next`, `freebuff-sites-build/`, `freebuff.wrangler.jsonc` e `AGENTS.md` não foram comitados.
 - O repositório remoto estava vazio e a integração GitHub só aceita conteúdo inline por arquivo; para enviar `package-lock.json` (463 KB) e binários sem corrupção, foi gerado um arquivo determinístico do commit (`git archive`) servido temporariamente pelo preview e importado por um workflow temporário no GitHub Actions.
-- 1ª execução do workflow falhou no push porque o `GITHUB_TOKEN` não pode criar `.github/workflows/ci.yml`; o arquivo foi regerado sem `.github/workflows/` e o `ci.yml` foi enviado pela integração.
+- 1ª execução do workflow falhou no push porque o `GITHUB_TOKEN` não pode criar `.github/workflows/ci.yml`; o arquivo foi regerado sem `.github/workflows/` e o `ci.yml` enviado pela integração.
 - 2ª execução passou: commits `e7aae750` (Import ORVYX source code) e `f51f3ff2` (remoção do workflow temporário). Commit `71583f68` adicionou `.github/workflows/ci.yml`.
 - Verificação remota: árvore `main` sem truncamento, 161 blobs, mesmo conjunto de caminhos e mesmos SHAs de blob do commit local; nenhum segredo ou artefato gerado.
 - CI do GitHub Actions (`50982921376`): `completed success` (npm ci, typecheck, lint, test, build).
@@ -55,3 +55,61 @@
 - Envio ao GitHub concluído e verificado; CI aprovada.
 - Limitações por design: sem e-mail, sem MFA/login social, sem geração livre de texto no motor local.
 - Contas de teste do teste de fumaça permanecem nos bancos de preview/produção, isoladas e sem privilégios administrativos.
+
+## 2026-12-24 (UTC) — Sessão 4 (Universal Intelligence & Smart Routing Engine)
+
+- Arquitetura atual analisada: `core/engine.ts` concentrava o motor local e a chamada externa apenas para conversa; `providers/service.ts` resolvia um único provedor padrão. Nenhum arquivo da EIDRA acessado.
+- Criados os módulos em `intelligence/`: `types.ts`, `task-classifier.ts`, `provider-capabilities.ts`, `provider-registry.ts`, `provider-scoring.ts`, `smart-router.ts`, `execution-manager.ts`, `response-evaluator.ts`, `fallback-manager.ts`, `context-manager.ts`, `routing-analytics.ts`, `intelligence-core.ts`.
+- `core/local-engine.ts` extraído de `core/engine.ts` com o mesmo comportamento determinístico, sem a chamada externa; `core/engine.ts` mantém `processWithEngine` e delega ao IntelligenceCore.
+- Migração 2 aditiva (`universal_intelligence_routing`): coluna `user_settings.routing_strategy` (padrão `adaptive`), tabelas `provider_metrics` e `routing_decisions`; `database/schema.sql` atualizado como referência. Exportação de conta inclui as novas tabelas.
+- Estratégias: Adaptive Routing (padrão), Local First, Single Provider (seleção manual ou provedor padrão externo) e somente motor local. Todos os provedores permanecem elegíveis para todas as categorias; afinidade é indicador, não bloqueio.
+- Pontuação adaptativa com pesos por categoria/complexidade/formato; indicadores observados começam neutros; custo estimado por tabela de referência (null para modelo desconhecido); janela de contexto estimada por família de modelo; cooldown de 60 s após 2 falhas consecutivas.
+- ContextManager: corte por orçamento de tokens, resumo extrativo de turnos antigos, até 4 memórias de longo prazo quando `memoryEnabled`, redação de segredos evidentes antes de envio externo.
+- ResponseEvaluator: conclusão, erro, formato, suficiência, coerência (recusa/erro, repetição, cálculo sem número) e validação (evidência numérica/estrutural). FallbackManager limitado a 4 tentativas e sem duplicar mensagens no chat.
+- API: `GET /api/routing`; `POST /api/chat` aceita `local_first` e persiste `routing` nos metadados; `PUT /api/settings` aceita `routingStrategy`.
+- Interface: seletor com Local First e rótulos atualizados no chat; painel de roteamento por resposta; seção de métricas observadas e decisões recentes na página Provedores; campo de estratégia em Configurações; texto do dashboard atualizado. Nenhum layout/identidade removido.
+- Testes: criado `tests/intelligence.test.ts` com 19 testes cobrindo os 15 cenários obrigatórios, elegibilidade universal por categoria, fallback, formato JSON, limite de tentativas, analytics/isolamento e estratégias.
+- Documentação: criado `docs/INTELLIGENCE.md` (inclui registro de alterações 13.7); atualizados `README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/LOCAL_ENGINE.md`, arquivos de continuidade e `scripts/smoke-http.mjs` (35 verificações).
+
+### Falhas e correções
+
+- Classificador marcava toda tarefa de categoria `math_science` (ex.: astronomia) como exigindo capacidade `math`, e o avaliador rejeitava respostas externas sem número. Correção: `math` só é exigido para intenção local de cálculo ou termos explícitos de cálculo.
+- Teste antigo de provedores esperava que `provider: gemini` em cálculo nunca chamasse o externo. Com a liberdade universal, a seleção manual passou a chamar o provedor escolhido; a resposta simulada sem número foi rejeitada e o fallback local resolveu. Teste atualizado para o novo contrato; o modo automático continua priorizando o motor local.
+- Teste de alternância assumia Gemini antes de Groq; com custo estimado menor, Groq pontuou primeiro. Teste ajustado para alternar Groq → Gemini conforme a decisão real observada.
+- Busca de memória no teste usava "relatório" contra memória salva com "relatórios"; consulta ajustada para o termo salvo.
+- `listProviderDescriptors` é assíncrona; o teste passou a usar `await`.
+- Lint apontou `prefer-const` e import não usado nos novos arquivos; corrigidos.
+- O primeiro smoke local retornou 503 ao salvar chave porque o servidor de teste não tinha `ORVYX_ENCRYPTION_KEY` e um processo antigo permaneceu na porta. Servidor encerrado e reiniciado com chave de teste temporária; smoke passou 35/35.
+
+### Verificações reais
+
+- `npm run typecheck`: exit 0.
+- `npx eslint .`: 0 erros, 16 avisos.
+- `npm test`: 7 arquivos, 64/64 testes aprovados.
+- `npm run build`: exit 0 (Next 16.4.6; `/api/routing` presente).
+- Servidor local `next start` + SQLite, schema 2, `smoke-http.mjs`: 35/35 verificações aprovadas (`/api/health` com `schemaVersion: 2`).
+- Não realizado nesta sessão: revisão visual em navegador da nova UI; deploy em preview/produção; commit/push no GitHub; CI remota.
+- Estado do deploy: produção e preview continuam na versão anterior (schema 1), sem o Smart Router.
+
+## Sessão 2026-12-24 — finalização, auditoria e publicação
+
+### Auditoria e correções
+
+- Todos os 12 módulos de `intelligence/` auditados: elegibilidade universal confirmada (afinidade não bloqueia categoria); estratégias Adaptive, Local First, Single Provider e somente local; fallback limitado a 4 tentativas; contexto com resumo, memória e redação; analytics isolado por usuário; segredos nunca retornam ao cliente.
+- 16 avisos do ESLint corrigidos: imports/variáveis não usados, navegação com `useRouter().push()+refresh()`, `window.location.replace` no cliente, remoção de `eslint-disable` inútil e ajuste de assinatura de `extractCode`. Resultado: `npx eslint .` com 0 erros e 0 avisos.
+- Formulários de autenticação (`components/auth-forms.tsx`) ganharam `method="post"` para não enviar senha em query string antes da hidratação.
+- `next.config.ts`: `allowedDevOrigins` condicional via `ORVYX_ALLOWED_DEV_ORIGIN` para revisão em proxy de desenvolvimento; produção não altera comportamento.
+- Chat vazio: efeito de rolagem não rola mais quando não há mensagens nem envio em andamento (tópico não é mais cortado no celular).
+- Motor matemático local passou a aceitar `**` como sinônimo de `^` (ex.: `2 ** 10`).
+- Revisão visual real em navegador no proxy de preview com `next start` + SQLite temporário: registro, chat (vazio, resposta local, painel de roteamento, limitação, persistência após recarregar), provedores e configurações em móvel; provedores em desktop 1440 px; sem overflow horizontal.
+- Teste real com Groq via API local: chave inválida (HTTP 401) exibida sem vazar segredo; fallback automático para o motor local; métricas e decisões registraram a falha.
+- Migração 2 validada em teste automatizado (`tests/migration.test.ts`): banco v1 com usuário, configurações, conversa, mensagem, provedor e memória existentes foi migrado para v2 mantendo todas as linhas, com `routing_strategy` padrão `adaptive`, novas tabelas funcionais e exclusão em cascata. Backup local validado com `npm run db:backup`.
+
+### Verificações reais
+
+- `npm run typecheck`: exit 0.
+- `npx eslint .`: 0 erros, **0 avisos**.
+- `npm test`: **8 arquivos, 65 testes**, todos aprovados.
+- `npm run build`: exit 0.
+- `next start` + SQLite schema 2, `smoke-http.mjs`: **40/40** verificações aprovadas (5 novas: persistência do histórico com roteamento, estratégia salva, configuração recarregada, Local First e restauração de estratégia).
+- Preview antigo (schema 1): conta, conversa e configurações criadas antes do deploy para conferir preservação de dados após a migração 2 no D1 remoto.

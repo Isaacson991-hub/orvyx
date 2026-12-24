@@ -25,7 +25,7 @@ export async function PUT(req: NextRequest) {
       updatedUser = await updateProfile(user.id, requireString(body.name, "name", { min: 2, max: 80 }));
     }
     const settingsPatch: Record<string, unknown> = {};
-    for (const key of ["theme", "accent", "reducedMotion", "defaultProvider", "memoryEnabled", "bio"]) {
+    for (const key of ["theme", "accent", "reducedMotion", "defaultProvider", "routingStrategy", "memoryEnabled", "bio"]) {
       if (body[key] !== undefined) settingsPatch[key] = body[key];
     }
     const settings = Object.keys(settingsPatch).length ? await updateUserSettings(user.id, settingsPatch) : await getUserSettings(user.id);

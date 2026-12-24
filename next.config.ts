@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
 
+const allowedDevOrigins = process.env.ORVYX_ALLOWED_DEV_ORIGIN ? [process.env.ORVYX_ALLOWED_DEV_ORIGIN] : [];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  allowedDevOrigins,
   async headers() {
     return [
       {

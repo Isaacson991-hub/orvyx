@@ -41,7 +41,7 @@ Códigos HTTP e códigos de erro: `400 BAD_REQUEST`/`VALIDATION_ERROR`, `401 UNA
 | Método e rota | Descrição |
 |---|---|
 | `GET /api/settings` | `{ user, settings }` do usuário atual. |
-| `PUT /api/settings` | Atualiza `name`, `bio`, `theme` (`obsidian`/`ivory`), `accent` (`violet`/`ice`/`aurora`), `reducedMotion`, `defaultProvider` (`auto`/`local`/`gemini`/`groq`/`openrouter`), `memoryEnabled`. |
+| `PUT /api/settings` | Atualiza `name`, `bio`, `theme` (`obsidian`/`ivory`), `accent` (`violet`/`ice`/`aurora`), `reducedMotion`, `defaultProvider` (`auto`/`local`/`gemini`/`groq`/`openrouter`), `routingStrategy` (`adaptive`/`local_first`/`single`), `memoryEnabled`. |
 | `GET /api/account/export` | Download JSON com os dados do usuário, sem hashes de senha, código de recuperação ou chaves de provedores. |
 | `DELETE /api/account` | `{ password }`. Exclui a conta e os dados associados. |
 | `GET /api/health` | Público. Estado da aplicação, banco (`SQLite local`/`Cloudflare D1`), motor local e versão do schema. |
@@ -56,9 +56,11 @@ Códigos HTTP e códigos de erro: `400 BAD_REQUEST`/`VALIDATION_ERROR`, `401 UNA
 | `GET /api/conversations/[id]` | `{ conversation, messages }`. |
 | `PATCH /api/conversations/[id]` | `{ title }` renomeia. |
 | `DELETE /api/conversations/[id]` | Exclui a conversa e mensagens. |
-| `POST /api/chat` | `{ conversationId?, message, provider? }`. Cria a conversa se necessário; retorna `{ conversation, userMessage, assistantMessage, result }`. `result` inclui `provider`, `model`, `intent`, `reply`, `structured`, `agents`, `toolsUsed`, `threadId`, `limitations`, `notice`, `fallbackFrom`. |
+| `POST /api/chat` | `{ conversationId?, message, provider? }`. Cria a conversa se necessário; retorna `{ conversation, userMessage, assistantMessage, result }`. `result` inclui `provider`, `model`, `intent`, `reply`, `structured`, `agents`, `toolsUsed`, `threadId`, `limitations`, `notice`, `fallbackFrom`, `totalTokens` e `routing`. |
 
-`provider` aceita `auto` (padrão), `local`, `gemini`, `groq`, `openrouter`. Tarefas determinísticas nunca chamam um provedor externo.
+`provider` aceita `auto` (padrão, roteamento adaptativo), `local_first`, `local`, `gemini`, `groq`, `openrouter`. Todos os provedores podem receber qualquer categoria; a seleção manual encaminha a solicitação ao provedor escolhido. No modo automático, tarefas determinísticas são priorizadas pelo motor local. Em falha ou resultado inadequado, outro provedor elegível assume e o motor local é a última rede de segurança (máximo de 4 tentativas).
+
+`routing` contém `strategy` (`adaptive`/`local_first`/`single`), `requested`, `selectedProvider`, `selectedName`, `engine`, `reason`, `status` (`completed`/`completed_with_fallback`/`completed_with_limitations`/`failed`), `durationMs`, `attempts` (provedor, modelo, estado, duração, qualidade, erro/motivo, custo, tokens), `attemptsCount`, `estimatedCostUsd`, `category`, `categoryLabel`, `complexity`, `taskIntent`, `requiredCapabilities`, `requestedFormat`, `evaluation` (`ok`, `score`, `issues`), `candidates` (pontuação e motivo), `context` (`historyTurns`, `memoryItems`, `estimatedTokens`, `redactions`, `truncatedHistory`) e `decisionId`.
 
 ## Memória
 
@@ -118,3 +120,9 @@ Formatos de plano reconhecidos: CSV (3 etapas), código (3), documento (3), pesq
 | `POST /api/providers/[id]/test` | Testa a conexão usando a chave salva e registra `last_status`/`last_error` sanitizados. |
 
 Regras: ativar exige chave; `isDefault: true` exige provedor ativo com chave; desativar um provedor que era padrão restaura `auto`; remover a chave (`clearKey: true`) exige provedor desativado.
+
+## Roteamento
+
+| Método e rota | Descrição |
+|---|---|
+| `GET /api/routing` | Autenticado. Retorna `{ providers, recentDecisions, totals }`. `providers` traz, por provedor, tentativas, sucessos, falhas, taxa de sucesso, qualidade média, latência média, taxa de erro, custo observado, falhas consecutivas, estado de espera curta e `neutral` (sem histórico). `recentDecisions` lista as últimas decisões com estratégia, categoria, provedor selecionado, tentativas, estado, duração e custo estimado. |

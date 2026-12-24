@@ -19,14 +19,14 @@ O motor local (`orvyx-local-v1`) é determinístico. Ele reconhece intenções p
 | `provider_status` | "status dos provedores", "quais provedores..." | agente EXECUTOR + `integration.provider_status` |
 | `smalltalk` | "oi", "olá", "bom dia" | saudação fixa |
 | `help` | "ajuda", "capacidades", "o que você faz" | lista de capacidades e limites |
-| `conversation` / `limitation` | demais mensagens | provedor externo, se resolvido e ativo; senão resposta de limitação |
+| `conversation` / `limitation` | demais mensagens | o motor local devolve resposta de limitação honesta; o Smart Router pode encaminhar a tarefa a um provedor externo antes de chamar o motor local |
 
 Ordem de prioridade: plano/Fio de Intenção → JSON → CSV → código → documento → matemática → memória (salvar, consultar) → projetos (listar, criar) → provedores → saudação → ajuda → conversa geral.
 
 ## Matemática (`core/math.ts`)
 
 - Parser recursivo próprio; **não usa `eval` nem `Function`**.
-- Operadores: `+ - * / % ^`, parênteses, sinais unários, vírgula decimal com ponto.
+- Operadores: `+ - * / % ^` (e `**` como sinônimo de `^`), parênteses, sinais unários, vírgula decimal com ponto.
 - Funções: `sqrt`, `cbrt`, `abs`, `sin`, `cos`, `tan`, `log` (base 10), `log10`, `log2`, `ln`, `exp`, `floor`, `ceil`, `round`, `pow`, `min`, `max`.
 - Constantes: `pi`, `e`, `tau`.
 - Limite de 300 caracteres; rejeita resultado não finito e caracteres não permitidos. Aritmética IEEE 754; arredondamentos decimais podem ocorrer.
@@ -70,6 +70,12 @@ Cada etapa declara agente, ferramenta (quando houver), entrada e dependências. 
 - A busca na memória usa sobreposição de termos (sem embeddings) e importância.
 - Não há shell, sistema de arquivos do servidor ou rede arbitrária em nenhuma ferramenta.
 
-## Fallback externo
+## Roteamento e fallback externo
 
-Quando um provedor externo é resolvido para conversa aberta e falha (rede, HTTP, timeout de 25 s, cancelamento ou resposta vazia), o motor local responde com uma limitação honesta e anexa `[Fallback local] ...`. O campo `fallbackFrom` indica o provedor que falhou e `notice` explica o ocorrido. Tarefas determinísticas nunca passam pelo provedor externo.
+O motor local é um candidato do Smart Router (`intelligence/`), não apenas um fallback. Cada solicitação é classificada e pontuada junto com os provedores externos ativos.
+
+- **Adaptive Routing (padrão):** tarefas determinísticas que o motor local resolve com ferramentas são priorizadas por ele; texto livre, conhecimento externo e escrita criativa vão para o melhor provedor externo ativo. Sem provedor externo, o motor local responde com limitação honesta.
+- **Local First:** o motor local tenta primeiro; se declarar limitação ou não concluir, a solicitação é encaminhada ao melhor provedor externo elegível.
+- **Single Provider / manual:** o provedor escolhido recebe a solicitação, inclusive tarefas determinísticas; se falhar ou entregar resultado inadequado, outro elegível assume. Somente o modo local nunca chama serviços externos.
+
+Quando um provedor externo falha (rede, HTTP, timeout de 25 s, cancelamento ou resposta vazia) ou devolve resultado inadequado, o `FallbackManager` registra a tentativa, atualiza as métricas do provedor e tenta o próximo candidato, com no máximo 4 tentativas. Se nenhum provedor externo resolver, o motor local responde: em tarefa determinística, com o resultado exato; em conversa aberta, com uma limitação honesta e `[Fallback local] ...`. Os campos `fallbackFrom`, `notice` e `routing` explicam o ocorrido.

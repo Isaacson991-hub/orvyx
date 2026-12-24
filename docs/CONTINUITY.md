@@ -27,12 +27,13 @@ Quatro arquivos na raiz mantêm o contexto entre sessões:
 
 ## Estado do deploy
 
-- Produção publicada: https://orvyx-b20gfr.freebuff.site
-- Preview: https://orvyx-b20gfr-preview.freebuff.site
-- Repositório: https://github.com/Isaacson991-hub/orvyx — branch `main`, 161 arquivos verificados contra o commit local; CI aprovada.
+- Produção: https://orvyx-b20gfr.freebuff.site (versão 1 na última verificação de 2026-12-22; atualização com Smart Router feita nesta sessão — resultado final abaixo).
+- Preview: https://orvyx-b20gfr-preview.freebuff.site (atualizado nesta sessão — resultado final abaixo).
+- Repositório: https://github.com/Isaacson991-hub/orvyx — branch `main`; histórico remoto preservado (`c06bfb39…` = árvore do commit local `cd85d63` antes das alterações). Alterações enviadas nesta sessão via integração GitHub; commit final registrado abaixo.
 - Site ID: `9f65b92f-102b-4d86-bcbc-49e07518df73`
+- **Migração 2:** validada localmente em banco v1 com preservação de dados; aplicação no D1 de preview/produção feita no primeiro acesso após o deploy (aditiva).
 
-## Registro de verificação (2026-12-22)
+## Registro de verificação (2026-12-22 — versão 1)
 
 - `npm run typecheck`: exit 0.
 - `npx eslint .`: 0 erros, 17 avisos.
@@ -43,3 +44,16 @@ Quatro arquivos na raiz mantêm o contexto entre sessões:
 - Preview público: `/api/health` 200 (D1, schema 1); 33/33 verificações.
 - Produção pública: `/api/health` 200 (D1, schema 1); landing/login 200; 33/33 verificações; `published: true`; D1 `DB` e `ORVYX_ENCRYPTION_KEY` presentes.
 - Repositório remoto: árvore `main` sem truncamento, 161 blobs com caminhos e SHAs idênticos ao commit local; CI do GitHub Actions aprovada.
+
+## Registro de verificação (2026-12-24 — Smart Router, local e auditoria)
+
+- `npm run typecheck`: exit 0.
+- `npx eslint .`: **0 erros, 0 avisos** (16 avisos corrigidos).
+- `npm test`: **8 arquivos, 65 testes**, todos aprovados (19 em `tests/intelligence.test.ts`, 1 em `tests/migration.test.ts`, `tests/core.test.ts` com `**`).
+- `npm run build`: exit 0 (Next 16.4.6; rota `/api/routing`).
+- `next start` + SQLite local, schema 2, `smoke-http.mjs`: **40/40** verificações aprovadas; `/api/health` com `schemaVersion: 2`.
+- Backup local: `npm run db:backup -- --out /tmp/orvyx-backup-test.db` criado (296 KB) via `VACUUM INTO`.
+- Revisão visual real: registro, chat (vazio, resposta local, painel de roteamento, limitação, histórico persistido), provedores e configurações em móvel (~390–630 px) e provedores em desktop 1440 px; sem overflow horizontal; identidade preservada.
+- Teste real Groq: chave inválida HTTP 401, erro exibido sem segredo, fallback local e métricas registradas.
+- Preview antigo (schema 1): conta `pre-migration-20261224@example.com`, conversa com 2 mensagens e bio criadas antes do deploy para verificar preservação de dados.
+- Publicação e validação remota: resultado final registrado abaixo.

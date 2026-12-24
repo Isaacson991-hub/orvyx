@@ -13,6 +13,8 @@ describe("motor local determinístico", () => {
       expect(evaluateExpression("2 + 3 * 4")).toBe(14);
       expect(evaluateExpression("(2 + 3) * 4")).toBe(20);
       expect(evaluateExpression("sqrt(81) + 2^3")).toBe(17);
+      expect(evaluateExpression("2 ** 10")).toBe(1024);
+      expect(evaluateExpression("3 * 2 ** 3")).toBe(24);
       expect(formatNumber(10 / 4)).toBe("2.5");
     });
 

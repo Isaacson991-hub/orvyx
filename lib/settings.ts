@@ -8,12 +8,15 @@ export const PROVIDER_IDS = ["local", "gemini", "groq", "openrouter"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 export const DEFAULT_PROVIDER_CHOICES = ["auto", ...PROVIDER_IDS] as const;
 export type DefaultProviderChoice = (typeof DEFAULT_PROVIDER_CHOICES)[number];
+export const ROUTING_STRATEGIES = ["adaptive", "local_first", "single"] as const;
+export type RoutingStrategyChoice = (typeof ROUTING_STRATEGIES)[number];
 
 export interface UserSettings {
   theme: ThemeName;
   accent: AccentName;
   reducedMotion: boolean;
   defaultProvider: DefaultProviderChoice;
+  routingStrategy: RoutingStrategyChoice;
   memoryEnabled: boolean;
   bio: string;
   updatedAt: string;
@@ -24,6 +27,7 @@ interface SettingsRow {
   accent: string;
   reduced_motion: number;
   default_provider: string;
+  routing_strategy: string;
   memory_enabled: number;
   bio: string;
   updated_at: string;
@@ -37,6 +41,9 @@ function mapRow(row: SettingsRow): UserSettings {
     defaultProvider: (DEFAULT_PROVIDER_CHOICES.includes(row.default_provider as DefaultProviderChoice)
       ? row.default_provider
       : "auto") as DefaultProviderChoice,
+    routingStrategy: (ROUTING_STRATEGIES.includes(row.routing_strategy as RoutingStrategyChoice)
+      ? row.routing_strategy
+      : "adaptive") as RoutingStrategyChoice,
     memoryEnabled: Boolean(row.memory_enabled),
     bio: row.bio || "",
     updatedAt: row.updated_at,
@@ -46,7 +53,7 @@ function mapRow(row: SettingsRow): UserSettings {
 export async function getUserSettings(userId: string): Promise<UserSettings> {
   const db = await ensureMigrated();
   let row = await db.get<SettingsRow>(
-    "SELECT theme, accent, reduced_motion, default_provider, memory_enabled, bio, updated_at FROM user_settings WHERE user_id = ?",
+    "SELECT theme, accent, reduced_motion, default_provider, routing_strategy, memory_enabled, bio, updated_at FROM user_settings WHERE user_id = ?",
     [userId],
   );
   if (!row) {
@@ -56,7 +63,7 @@ export async function getUserSettings(userId: string): Promise<UserSettings> {
       [userId, now],
     );
     row = await db.get<SettingsRow>(
-      "SELECT theme, accent, reduced_motion, default_provider, memory_enabled, bio, updated_at FROM user_settings WHERE user_id = ?",
+      "SELECT theme, accent, reduced_motion, default_provider, routing_strategy, memory_enabled, bio, updated_at FROM user_settings WHERE user_id = ?",
       [userId],
     );
   }
@@ -74,6 +81,9 @@ export async function updateUserSettings(userId: string, input: Record<string, u
   if (input.defaultProvider !== undefined) {
     next.defaultProvider = oneOf(input.defaultProvider, DEFAULT_PROVIDER_CHOICES, "preferences.defaultProvider");
   }
+  if (input.routingStrategy !== undefined) {
+    next.routingStrategy = oneOf(input.routingStrategy, ROUTING_STRATEGIES, "preferences.routingStrategy");
+  }
   if (input.memoryEnabled !== undefined) next.memoryEnabled = booleanValue(input.memoryEnabled, "privacy.memoryEnabled");
   if (input.bio !== undefined) next.bio = optionalString(input.bio, "profile.bio", { max: 400 });
   if (input.theme === "ivory" && input.accent === "violet") {
@@ -82,8 +92,8 @@ export async function updateUserSettings(userId: string, input: Record<string, u
   if (typeof input.bio === "number") throw badRequest("Biografia inválida.");
   const now = nowIso();
   await db.run(
-    `UPDATE user_settings SET theme = ?, accent = ?, reduced_motion = ?, default_provider = ?, memory_enabled = ?, bio = ?, updated_at = ? WHERE user_id = ?`,
-    [next.theme, next.accent, next.reducedMotion, next.defaultProvider, next.memoryEnabled, next.bio, now, userId],
+    `UPDATE user_settings SET theme = ?, accent = ?, reduced_motion = ?, default_provider = ?, routing_strategy = ?, memory_enabled = ?, bio = ?, updated_at = ? WHERE user_id = ?`,
+    [next.theme, next.accent, next.reducedMotion, next.defaultProvider, next.routingStrategy, next.memoryEnabled, next.bio, now, userId],
   );
   return { ...next, updatedAt: now };
 }

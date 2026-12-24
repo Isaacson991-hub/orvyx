@@ -2,27 +2,33 @@
 
 ## Última tarefa concluída
 
-Entrega concluída. Código enviado para https://github.com/Isaacson991-hub/orvyx (branch `main`): 161 arquivos com SHAs de blob idênticos ao commit local, sem segredos ou artefatos gerados; CI do GitHub Actions aprovada (npm ci, typecheck, lint, test, build). Produção publicada e validada em https://orvyx-b20gfr.freebuff.site (D1, segredo, `/api/health` 200, teste de fumaça 33/33). Preview restaurado ao código limpo (rota temporária de sincronização removida, 404).
+Auditoria e finalização do Universal Intelligence & Smart Routing Engine (2026-12-24): 12 módulos auditados, 16 avisos do ESLint zerados, revisão visual em navegador (móvel e desktop), correção do scroll do chat vazio, suporte a `**`, 65 testes em 8 arquivos, smoke local 40/40, migração 2 testada em banco v1 com preservação de dados, backup local validado.
+
+Verificado localmente: `npm run typecheck` (exit 0), `npx eslint .` (0 erros, 0 avisos), `npm test` (8 arquivos, 65/65), `npm run build` (exit 0) e `smoke-http.mjs` em `next start` + SQLite schema 2 (40/40).
 
 ## Tarefa em andamento
 
-Nenhuma. A entrega solicitada foi finalizada.
+Sincronizar o GitHub (`Isaacson991-hub/orvyx`, branch `main`, preservando histórico), publicar em preview, validar migração 2 no D1 com os dados pré-migração já criados, publicar em produção e validar health, smoke 40/40 e fluxo ponta a ponta. O estado final fica em `docs/CONTINUITY.md`.
 
 ## Próxima tarefa
 
-Nenhuma obrigatória. Itens opcionais estão em `DEVELOPMENT_ROADMAP.md` (e-mail, screenshots, exportação/importação, limpeza de contas de teste, carga e observabilidade).
+Concluir deploy e validação final; consulte `docs/CONTINUITY.md` para o estado mais recente e resultados reais.
 
 ## Contexto necessário
 
 - Produção: https://orvyx-b20gfr.freebuff.site. Preview: https://orvyx-b20gfr-preview.freebuff.site.
 - Site ID: `9f65b92f-102b-4d86-bcbc-49e07518df73`.
-- Repositório: `Isaacson991-hub/orvyx` (público, branch `main`, CI verde).
+- Repositório: `Isaacson991-hub/orvyx` (público, branch `main`).
 - Versões críticas: Next.js 16.4.6 fixo, OpenNext 1.20.12, PBKDF2 com 100.000 iterações.
 - Segredos ficam no Freebuff Sites; nenhum valor de segredo deve ser escrito em arquivo, comando ou resposta.
+- Migração 2 é aplicada de forma lazy por `ensureMigrated()`; em D1 será aplicada no primeiro acesso após o deploy.
+- `smoke-http.mjs` precisa de `ORVYX_ENCRYPTION_KEY` no servidor local para salvar chave de provedor.
 
 ## Critérios de conclusão
 
-- [x] `npm run typecheck`, `npx eslint .`, `npm test` (45/45), `npm run build` e CI aprovados.
-- [x] Aplicação local funciona sem chaves de API.
-- [x] URL pública responde e os fluxos principais foram verificados (smoke 33/33).
-- [x] Repositório remoto contém o código completo, sem segredos, `node_modules`, bancos ou `.env`.
+- [x] `npm run typecheck`, `npx eslint .` (0 erros, 0 avisos), `npm test` (65/65), `npm run build` e smoke local 40/40 aprovados.
+- [x] Modo local funciona sem chaves de API e sem internet; motor local continua determinístico e honesto.
+- [x] Todos os provedores elegíveis para todas as categorias; estratégias e fallback limitado implementados.
+- [x] Revisão visual da UI nova em navegador (móvel e desktop).
+- [x] Migração 2 validada em banco v1 com preservação de dados e backup local validado.
+- [ ] Commit/push no GitHub, deploy em preview/produção com migração 2 no D1 e validação remota (em andamento).

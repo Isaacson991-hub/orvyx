@@ -63,6 +63,12 @@ check("origem cruzada é bloqueada (CSRF)", r.status === 403, r.status + " " + r
 
 r = await a("/api/chat", { method: "POST", body: { message: "calcule 12 * (3 + 4)" } });
 check("chat matemática local sem API", r.status === 200 && r.json?.data?.assistantMessage?.content?.includes("84") && r.json?.data?.result?.toolsUsed?.includes("math.evaluate"), r.status + " " + r.text.slice(0, 220));
+const firstConversationId = r.json?.data?.conversation?.id;
+check("roteamento adaptativo registra motivo e provedor no chat", r.status === 200 && r.json?.data?.result?.routing?.strategy === "adaptive" && r.json?.data?.result?.routing?.selectedProvider === "local" && r.json?.data?.result?.routing?.attemptsCount === 1 && typeof r.json?.data?.result?.routing?.reason === "string", r.status + " " + r.text.slice(0, 260));
+
+r = await a(`/api/conversations/${firstConversationId}`);
+const persistedAssistant = r.json?.data?.messages?.find((m) => m.role === "assistant");
+check("histórico persistido mantém metadados de roteamento", r.status === 200 && r.json?.data?.messages?.length >= 2 && persistedAssistant?.metadata?.routing?.selectedProvider === "local", r.status + " " + r.text.slice(0, 220));
 
 r = await a("/api/chat", { method: "POST", body: { message: "lembre que meu relatório preferido usa barras comparativas" } });
 check("chat salva memória de longo prazo", r.status === 200 && r.json?.data?.result?.intent === "memory_save", r.status + " " + r.text.slice(0, 200));
@@ -117,6 +123,18 @@ check("listagem de provedores não expõe a chave", r.status === 200 && r.json?.
 
 r = await a("/api/providers/gemini", { method: "PUT", body: { enabled: false } });
 check("provedor desativado mantém chave armazenada", r.status === 200 && r.json?.data?.provider?.enabled === false && r.json?.data?.provider?.hasKey === true, r.status + " " + r.text.slice(0, 160));
+
+r = await a("/api/routing");
+check("analytics de roteamento disponível com métricas observadas", r.status === 200 && Array.isArray(r.json?.data?.providers) && r.json?.data?.recentDecisions?.length >= 1 && r.json?.data?.providers?.find((p) => p.provider === "local")?.attempts >= 1, r.status + " " + r.text.slice(0, 220));
+
+r = await a("/api/settings", { method: "PUT", body: { routingStrategy: "local_first" } });
+check("estratégia de roteamento persiste ao salvar", r.status === 200 && r.json?.data?.settings?.routingStrategy === "local_first", r.status + " " + r.text.slice(0, 180));
+r = await a("/api/settings");
+check("configurações recarregadas mantêm a estratégia", r.status === 200 && r.json?.data?.settings?.routingStrategy === "local_first", r.status + " " + r.text.slice(0, 180));
+r = await a("/api/chat", { method: "POST", body: { message: "Qual a capital da França?", provider: "local_first" } });
+check("Local First tenta o motor local e registra a estratégia", r.status === 200 && r.json?.data?.result?.routing?.strategy === "local_first" && r.json?.data?.result?.routing?.selectedProvider === "local" && r.json?.data?.result?.routing?.status === "completed_with_limitations", r.status + " " + r.text.slice(0, 220));
+r = await a("/api/settings", { method: "PUT", body: { routingStrategy: "adaptive" } });
+check("estratégia automática restaurada", r.status === 200 && r.json?.data?.settings?.routingStrategy === "adaptive", r.status + " " + r.text.slice(0, 160));
 
 // Usuário B: isolamento total
 r = await b("/api/auth/register", { method: "POST", body: { email: emailB, name: "Smoke B", password: "SmokeOrvyx123" } });

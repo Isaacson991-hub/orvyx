@@ -174,7 +174,7 @@ export async function sendMessage(userId: string, input: SendMessageInput): Prom
   const message = input.message.trim();
   if (!message) throw badRequest("A mensagem não pode ficar vazia.");
   if (message.length > 40_000) throw badRequest("A mensagem excede o limite de 40 mil caracteres.");
-  const requestedProvider = oneOf(input.provider, ["auto", "local", "gemini", "groq", "openrouter"] as const, "provider", "auto");
+  const requestedProvider = oneOf(input.provider, ["auto", "local_first", "local", "gemini", "groq", "openrouter"] as const, "provider", "auto");
 
   let conversationId = input.conversationId || "";
   if (conversationId) {
@@ -237,6 +237,7 @@ export async function sendMessage(userId: string, input: SendMessageInput): Prom
     notice: result.notice ?? null,
     fallbackFrom: result.fallbackFrom ?? null,
     totalTokens: result.totalTokens ?? null,
+    routing: result.routing ?? null,
   };
   await db.run("INSERT INTO messages (id, conversation_id, user_id, role, content, metadata, created_at) VALUES (?, ?, ?, 'assistant', ?, ?, ?)", [
     assistantId,

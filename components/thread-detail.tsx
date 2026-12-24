@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, CircleAlert, Clock, Lock, Play, RefreshCw, RotateCcw, ShieldCheck, Square, Workflow } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, CircleAlert, Clock, Lock, Play, RefreshCw, ShieldCheck, Square, Workflow } from "lucide-react";
 import { Badge, EmptyState, ErrorBanner, LoadingBlock, Modal, PageHeader, Spinner } from "@/components/ui";
 import { stepLabel, stepTone, threadLabel, threadTone } from "@/components/status";
 import { api, errorMessage, formatDate, formatRelative } from "@/lib/client";

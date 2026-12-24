@@ -115,7 +115,7 @@ export function DashboardView() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 md:justify-end">
-              <Badge tone="gray">Padrão: {data.engine.defaultProvider === "auto" ? "automático (local)" : data.engine.defaultProvider}</Badge>
+              <Badge tone="gray">Padrão: {data.engine.defaultProvider === "auto" ? "automático (adaptativo)" : data.engine.defaultProvider}</Badge>
               {data.engine.externalActive.length ? (
                 <Badge tone="violet">{data.engine.externalActive.length} provedor(es) externo(s) ativo(s)</Badge>
               ) : (

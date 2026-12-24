@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Check, CircleAlert, Cloud, Cpu, KeyRound, Plug, RefreshCw, ShieldCheck, Sparkles, Wifi, X } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Cloud, Cpu, KeyRound, Plug, RefreshCw, ShieldCheck, Sparkles, Wifi } from "lucide-react";
 import { Badge, ErrorBanner, LoadingBlock, Modal, PageHeader, Spinner } from "@/components/ui";
 import { providerStatusLabel, providerTone } from "@/components/status";
 import { api, errorMessage, formatRelative } from "@/lib/client";
@@ -32,7 +32,65 @@ interface TestState {
   latencyMs?: number;
 }
 
-const PROVIDER_NAMES: Record<string, string> = { auto: "Automático (motor local)", local: "Motor local ORVYX", gemini: "Google Gemini", groq: "Groq", openrouter: "OpenRouter" };
+interface RoutingProviderSummary {
+  provider: string;
+  attempts: number;
+  successes: number;
+  failures: number;
+  successRate: number | null;
+  qualityAvg: number | null;
+  avgLatencyMs: number | null;
+  errorRate: number | null;
+  estimatedCostUsd: number | null;
+  tokensTotal: number;
+  consecutiveFailures: number;
+  coolingDown: boolean;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  lastError: string | null;
+  neutral: boolean;
+}
+
+interface RoutingDecision {
+  id: string;
+  strategy: string;
+  category: string;
+  complexity: string;
+  requested: string;
+  selectedProvider: string;
+  status: string;
+  durationMs: number;
+  estimatedCostUsd: number | null;
+  attempts: { provider: string; providerName: string; status: string; durationMs: number; error?: string | null; reason?: string | null }[];
+  createdAt: string;
+}
+
+interface RoutingAnalytics {
+  providers: RoutingProviderSummary[];
+  recentDecisions: RoutingDecision[];
+  totals: { decisions: number; attempts: number; estimatedCostUsd: number };
+}
+
+const PROVIDER_NAMES: Record<string, string> = { auto: "Automático (adaptativo)", local: "Motor local ORVYX", gemini: "Google Gemini", groq: "Groq", openrouter: "OpenRouter" };
+const CATEGORY_NAMES: Record<string, string> = {
+  programming: "Programação",
+  math_science: "Matemática e ciências",
+  philosophy_reasoning: "Filosofia e raciocínio",
+  writing_creativity: "Escrita e criatividade",
+  document_analysis: "Documentos",
+  research_explanation: "Pesquisa e explicações",
+  planning_productivity: "Planejamento",
+  general_conversation: "Conversa geral",
+  technology_business: "Tecnologia e negócios",
+  data_analysis: "Análise de dados",
+};
+
+function formatCost(cost: number | null): string {
+  if (cost === null || !Number.isFinite(cost)) return "não disponível";
+  if (cost === 0) return "US$ 0";
+  if (cost < 0.01) return `US$ ${cost.toFixed(6).replace(/0+$/, "").replace(/\.$/, "")}`;
+  return `US$ ${cost.toFixed(4)}`;
+}
 
 function ProviderGlyph({ id }: { id: string }) {
   if (id === "local") return <Cpu size={19} />;
@@ -49,6 +107,7 @@ export function ProvidersView() {
   const [success, setSuccess] = useState<string | null>(null);
   const [testStates, setTestStates] = useState<Record<string, TestState>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [routing, setRouting] = useState<RoutingAnalytics | null>(null);
 
   const [configProvider, setConfigProvider] = useState<ProviderStatus | null>(null);
   const [apiKey, setApiKey] = useState("");
@@ -62,9 +121,13 @@ export function ProvidersView() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const data = await api<{ defaultProvider: string; providers: ProviderStatus[] }>("/api/providers");
+      const [data, routingData] = await Promise.all([
+        api<{ defaultProvider: string; providers: ProviderStatus[] }>("/api/providers"),
+        api<RoutingAnalytics>("/api/routing").catch(() => null),
+      ]);
       setProviders(data.providers);
       setDefaultProvider(data.defaultProvider);
+      if (routingData) setRouting(routingData);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -155,7 +218,7 @@ export function ProvidersView() {
         setSuccess("Motor local definido como provedor padrão.");
       } else {
         await api(`/api/providers/${encodeURIComponent(provider.id)}`, { method: "PUT", body: { isDefault: true } });
-        setSuccess(`${provider.name} definido como provedor padrão para conversa aberta.`);
+        setSuccess(`${provider.name} definido como provedor padrão para as respostas.`);
       }
       await load();
     } catch (err) {
@@ -171,7 +234,7 @@ export function ProvidersView() {
     setError(null);
     try {
       await api("/api/settings", { method: "PUT", body: { defaultProvider: "auto" } });
-      setSuccess("Modo automático restaurado: o motor local é usado por padrão.");
+      setSuccess("Modo automático restaurado: o Smart Router escolhe o motor mais adequado a cada tarefa.");
       await load();
     } catch (err) {
       setError(errorMessage(err));
@@ -200,7 +263,7 @@ export function ProvidersView() {
       <PageHeader
         eyebrow="Integrações opcionais"
         title="Provedores"
-        description="O motor local é sempre o núcleo. Gemini, Groq e OpenRouter são opcionais e servem apenas para conversa aberta; tarefas determinísticas continuam no motor local."
+        description="O motor local é sempre o núcleo. Gemini, Groq e OpenRouter são opcionais e podem responder a qualquer categoria; o Smart Router escolhe o motor mais adequado para cada solicitação."
         actions={
           <>
             <Link href="/chat" className="btn btn-secondary"><MessageSquareIcon /> Abrir chat</Link>
@@ -226,7 +289,7 @@ export function ProvidersView() {
             <Badge tone="violet">{PROVIDER_NAMES[defaultProvider] ?? defaultProvider}</Badge>
           </div>
           <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--muted)]">
-            “Automático” usa o motor local. Um provedor externo só é usado se estiver ativo, com chave configurada e definido como padrão ou selecionado no chat. Em falha, a conversa faz fallback para o motor local e informa você.
+            “Automático” usa o Smart Router: pontua o motor local e todos os provedores ativos para cada tarefa e escolhe o mais adequado, sem bloquear nenhum provedor por categoria. Em falha ou resultado inadequado, outro provedor elegível assume; o motor local é sempre a última rede de segurança. A chave só é usada por provedores ativos.
           </p>
           {defaultProvider !== "auto" ? (
             <button type="button" className="btn btn-secondary btn-sm mt-3" onClick={() => void restoreAutoDefault()} disabled={busyId !== null}>
@@ -369,6 +432,74 @@ export function ProvidersView() {
         </div>
       )}
 
+      <section className="mt-5 card card-pad">
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 className="section-title !mb-0">Desempenho observado e roteamento</h2>
+            <p className="mt-1 max-w-[760px] text-[12.5px] leading-relaxed text-[var(--muted)]">
+              Indicadores começam neutros e só mudam com execuções reais. O Smart Router usa esses dados, a afinidade declarada, o custo estimado, a janela de contexto e a disponibilidade. Nenhum provedor é bloqueado por assunto: todos são elegíveis para todas as categorias.
+            </p>
+          </div>
+          <Badge tone="violet">{routing ? `${routing.totals.decisions} decisão(ões) registrada(s)` : "sem histórico"}</Badge>
+        </div>
+        {routing ? (
+          <>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              {routing.providers.map((p) => (
+                <div key={p.provider} className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[12.5px] font-bold text-[var(--text)]">{PROVIDER_NAMES[p.provider] ?? p.provider}</span>
+                    {p.neutral ? (
+                      <span className="badge badge-gray !min-h-[20px] !px-2 !text-[10px]">neutro</span>
+                    ) : p.coolingDown ? (
+                      <span className="badge badge-amber !min-h-[20px] !px-2 !text-[10px]">em espera curta</span>
+                    ) : (
+                      <span className="badge badge-green !min-h-[20px] !px-2 !text-[10px]">observado</span>
+                    )}
+                  </div>
+                  {p.neutral ? (
+                    <p className="mt-2 text-[11.5px] leading-relaxed text-[var(--muted)]">Sem execuções observadas. Os indicadores ficam neutros até o primeiro resultado real.</p>
+                  ) : (
+                    <dl className="mt-2">
+                      <div className="kv-row !py-1.5 !text-[11.5px]"><dt>Tentativas</dt><dd>{p.attempts}</dd></div>
+                      <div className="kv-row !py-1.5 !text-[11.5px]"><dt>Taxa de sucesso</dt><dd>{Math.round((p.successRate ?? 0) * 100)}%</dd></div>
+                      <div className="kv-row !py-1.5 !text-[11.5px]"><dt>Qualidade média</dt><dd>{Math.round((p.qualityAvg ?? 0) * 100)}%</dd></div>
+                      <div className="kv-row !py-1.5 !text-[11.5px]"><dt>Latência média</dt><dd>{p.avgLatencyMs !== null ? `${p.avgLatencyMs} ms` : "—"}</dd></div>
+                      <div className="kv-row !py-1.5 !text-[11.5px]"><dt>Taxa de erro</dt><dd>{Math.round((p.errorRate ?? 0) * 100)}%</dd></div>
+                      <div className="kv-row !py-1.5 !text-[11.5px]"><dt>Custo observado</dt><dd>{formatCost(p.estimatedCostUsd)}</dd></div>
+                    </dl>
+                  )}
+                  {p.lastError ? <p className="mt-2 break-words text-[10.5px] leading-relaxed text-[var(--warning)]">Última falha: {p.lastError}</p> : null}
+                </div>
+              ))}
+            </div>
+            <div className="mt-4">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--faint)]">Últimas decisões de roteamento</div>
+              {routing.recentDecisions.length ? (
+                <div className="space-y-1.5">
+                  {routing.recentDecisions.slice(0, 8).map((d) => (
+                    <div key={d.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-[11.5px] text-[var(--muted)]">
+                      <span className="font-semibold text-[var(--text-soft)]">{PROVIDER_NAMES[d.selectedProvider] ?? d.selectedProvider}</span>
+                      <span className="badge badge-gray !min-h-[20px] !px-2 !text-[10px]">{d.strategy === "local_first" ? "Local First" : d.strategy === "single" ? "Provedor único" : "Adaptativo"}</span>
+                      <span>{CATEGORY_NAMES[d.category] ?? d.category}</span>
+                      <span>{d.attempts.length} tentativa(s)</span>
+                      <span className="font-mono">{d.durationMs} ms</span>
+                      <span>{d.status === "completed" ? "concluído" : d.status === "completed_with_fallback" ? "concluído com fallback" : d.status === "completed_with_limitations" ? "com limitações" : "falhou"}</span>
+                      {d.estimatedCostUsd !== null ? <span>{formatCost(d.estimatedCostUsd)}</span> : null}
+                      <span className="ml-auto text-[10.5px] text-[var(--faint)]">{formatRelative(d.createdAt)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[12px] text-[var(--muted)]">Nenhuma decisão registrada ainda. Envie uma mensagem no chat para gerar dados reais.</p>
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="text-[12px] text-[var(--muted)]">Não foi possível carregar os dados de roteamento agora.</p>
+        )}
+      </section>
+
       <div className="mt-5 card card-pad flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[12.5px] leading-relaxed text-[var(--muted)]">
           Sem chave configurada? O modo local continua funcionando por completo para tarefas determinísticas. Para conversa aberta, configure um provedor ou use o próprio motor local, que explica seus limites.
@@ -408,7 +539,7 @@ export function ProvidersView() {
             </div>
             <label className="checkbox-row mb-2.5">
               <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-              <span>Ativar este provedor para conversa aberta</span>
+              <span>Ativar este provedor para qualquer categoria de solicitação</span>
             </label>
             <label className="checkbox-row mb-4">
               <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} disabled={!enabled} />
