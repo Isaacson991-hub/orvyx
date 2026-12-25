@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { getUserSettings, updateUserSettings } from "@/lib/settings";
-import { listProviderStatuses, resolveProvider, testProvider, updateProvider } from "@/providers/service";
+import { listProviderStatuses, resolveProvider, testProvider, updateProvider, PROVIDER_META } from "@/providers/service";
 import { processWithEngine } from "@/core/engine";
 import { ensureMigrated } from "@/database";
 import { makeUser, resetDb } from "./helpers";
@@ -136,6 +136,13 @@ describe("provedores externos opcionais e criptografia", () => {
     expect(fallback.notice).toContain("falhou");
     expect(fallback.reply).toContain("[Fallback local]");
     expect(fallback.limitations?.join(" ")).toContain("falhou");
+  });
+
+  it("usa um modelo Groq disponível como padrão quando nenhum é informado", async () => {
+    expect(PROVIDER_META.groq.defaultModel).toBe("openai/gpt-oss-120b");
+    const other = await makeUser("prov-groq");
+    const status = await updateProvider(other.id, "groq", { apiKey: "gsk_testkey_0123456789abcdef", enabled: true });
+    expect(status.model).toBe("openai/gpt-oss-120b");
   });
 
   it("define provedor padrão, volta ao automático ao desativar e isola configurações", async () => {

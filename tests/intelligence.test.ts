@@ -489,7 +489,9 @@ describe("Inteligência Universal & Smart Routing Engine", () => {
     const capsB = getProviderCapabilities("groq", PROVIDER_META.groq.defaultModel);
     expect(capsA.contextWindow).not.toBe(capsB.contextWindow);
     expect(capsA.estimateCostUsd(1000, 1000)).not.toBeNull();
-    expect(capsB.estimateCostUsd(1000, 1000)).not.toBeNull();
+    // Modelo na tabela de referência tem custo estimado; modelo fora da tabela retorna null (sem inventar preço).
+    expect(getProviderCapabilities("groq", "llama-3.3-70b-versatile").estimateCostUsd(1000, 1000)).not.toBeNull();
+    expect(capsB.estimateCostUsd(1000, 1000)).toBeNull();
     expect(getProviderCapabilities("gemini", "modelo-desconhecido").estimateCostUsd(1000, 1000)).toBeNull();
     const requiredChecks = await listProviderDescriptors(user.id);
     expect(requiredChecks.find((d) => d.id === "local")?.available).toBe(true);

@@ -39,7 +39,7 @@ export const PROVIDER_META: Record<ProviderId, ProviderMeta> = {
     name: "Groq",
     tagline: "Opcional. Inferência rápida em modelos abertos via API compatível com OpenAI; elegível para qualquer categoria.",
     requiresKey: true,
-    defaultModel: "llama-3.3-70b-versatile",
+    defaultModel: "openai/gpt-oss-120b",
     defaultBaseUrl: "https://api.groq.com/openai/v1",
     keyHint: "Chave da API Groq (gsk_...).",
   },

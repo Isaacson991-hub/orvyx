@@ -63,7 +63,8 @@ Indicadores dinâmicos começam **neutros (0,5)** quando não há execuções ob
 
 ### Custo e contexto
 
-- Custo usa tabela de referência pública aproximada por 1.000 tokens para modelos comuns (`gemini-2.5-flash`, `llama-3.3-70b`, `openai/gpt-4o-mini` etc.). Modelos desconhecidos retornam `null`.
+- Custo usa tabela de referência pública aproximada por 1.000 tokens para modelos comuns (`gemini-2.5-flash`, `llama-3.3-70b`, `openai/gpt-4o-mini` etc.). Modelos fora da tabela, como o modelo padrão do Groq `openai/gpt-oss-120b`, retornam `null` e aparecem como "não disponível"; a ORVYX não inventa preço.
+- O modelo padrão do Groq foi atualizado para `openai/gpt-oss-120b` (o padrão anterior, `llama-3.3-70b-versatile`, não estava mais disponível para a credencial real testada). O modelo continua editável por provedor na tela Provedores.
 - A janela de contexto é estimada pela família do modelo. Famílias desconhecidas usam limites conservadores (16k–32k). O `ContextManager` corta o histórico para caber no orçamento antes de chamar o provedor.
 
 ## Avaliação e recuperação
@@ -121,6 +122,9 @@ Os dados são isolados por `user_id`; a exclusão da conta remove ambos por casc
 | `tests/providers.test.ts` | Regra antiga "determinística nunca chama externo" foi substituída por liberdade universal | `provider: gemini` em cálculo não chamava externo | Seleção manual chama o externo; resposta inadequada cai no motor local; automático continua local | `providers.test.ts` 5/5 |
 | `scripts/smoke-http.mjs` | Cobrir roteamento no teste de fumaça | 33 verificações | 40 verificações (inclui `routing` no chat, `/api/routing`, persistência do histórico com metadados, estratégia salva/recarregada e Local First) | Smoke local 40/40 |
 | `docs/*`, `README.md`, arquivos de continuidade | Documentar arquitetura, mudanças e estado | Documentação anterior | Arquitetura, API, motor local, inteligência e continuidade atualizadas | Revisão de texto |
+| `providers/service.ts` | O modelo padrão do Groq não estava mais disponível na API (HTTP 404 `model_not_found`) | `defaultModel: llama-3.3-70b-versatile` | `defaultModel: openai/gpt-oss-120b`, validado com requisição real (HTTP 200) | `providers.test.ts`, `intelligence.test.ts`, E2E real local |
+| `core/chat.ts` | Falha inesperada do motor deixava a mensagem do usuário órfã no histórico | Comentário previa remoção, mas não removia | Remove a mensagem recém-inserida por `id` e usuário antes de propagar o erro | `tests/chat-orphan.test.ts` |
+| `components/dashboard-view.tsx` | Dashboard tinha overflow horizontal em 360–430 px (449 px de largura mínima em cards) | Colunas do grid sem `min-w-0` | Colunas receberam `min-w-0`; layout e identidade preservados | Revisão visual em navegador (360/390/430/768/1440, sem overflow) |
 
 Nenhum componente de autenticação, memória, agentes, ferramentas, Fios de Intenção, projetos, banco existente ou identidade visual foi removido ou substituído. `providers/service.ts` e `providers/external.ts` não precisaram ser alterados.
 

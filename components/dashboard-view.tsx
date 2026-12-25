@@ -176,7 +176,7 @@ export function DashboardView() {
           </section>
 
           <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start">
-            <div className="space-y-4 md:space-y-5">
+            <div className="min-w-0 space-y-4 md:space-y-5">
               <section className="card card-pad">
                 <div className="section-head">
                   <div>
@@ -263,7 +263,7 @@ export function DashboardView() {
               </section>
             </div>
 
-            <div className="space-y-4 md:space-y-5">
+            <div className="min-w-0 space-y-4 md:space-y-5">
               <section className="card card-pad">
                 <div className="section-head">
                   <div>

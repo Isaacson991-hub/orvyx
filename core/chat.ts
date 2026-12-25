@@ -220,6 +220,11 @@ export async function sendMessage(userId: string, input: SendMessageInput): Prom
   } catch (error) {
     // Remove the orphan user message only when the request failed before producing any state.
     // Threads/projects created before an unexpected error are preserved.
+    try {
+      await db.run("DELETE FROM messages WHERE id = ? AND user_id = ?", [userMessageId, userId]);
+    } catch {
+      // Best effort: keep the original error.
+    }
     throw error;
   }
 
