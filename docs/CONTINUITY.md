@@ -67,3 +67,38 @@ Quatro arquivos na raiz mantêm o contexto entre sessões:
 - **Correção final:** pontuação do motor local separada por compatibilidade real (histórico de matemática não o coloca acima de provedor externo em texto livre; limitações não geram cooldown do local) e rede de segurança de fallback prefere a limitação local ao erro bruto externo. Coberta por 2 testes novos (total **67 testes/8 arquivos**), typecheck, ESLint 0/0, build e smoke local 40/40.
 - **Migração 2 no D1:** aplicada automaticamente no primeiro acesso pós-deploy em preview e produção; validada com dados pré-migração preservados no preview e teste automatizado v1→v2. Backup/exportação direta do D1 remoto não foi possível sem credenciais Cloudflare/wrangler; backup local validado e migração é aditiva/não destrutiva.
 - **Pendências:** exportar backup do D1 remoto antes de migrações futuras (requer credencial Cloudflare); testar resposta bem-sucedida com chave externa válida (chave Groq disponível retorna 401; caminho de sucesso coberto por mocks). Revisão visual foi feita no build de produção local (`next start`); preview/produção foram validados por HTTP/smoke/E2E, sem novas capturas visuais após o deploy.
+
+## Registro de estabilização (2026-12-25)
+
+### Estado inicial
+
+- Branch `freebuff/0c23f4ac38a4d1600cb6ba0e`, HEAD local `9547f79`, workspace limpo. Remoto `main` `73e67a9` (178 arquivos idênticos ao workspace). Produção `prod-20261224-routingfix-2`, preview `preview-20261224-finalclean-5`, ambos `schemaVersion: 2`.
+- `wrangler whoami` → não autenticado; sem credencial Cloudflare no workspace. `GROQ_API_KEY` presente e válida para autenticação.
+
+### Auditoria e correções
+
+- Smart Router: 12 módulos de `intelligence/` e fluxos de chat/providers revistos; nenhum defeito novo encontrado nos cenários cobertos (adaptive, local_first, single/manual, pontuação, histórico, cooldown, indisponibilidade, timeout, HTTP, fallback, limitações, tentativas, métricas, loop limitado, sem chaves, todos os externos falhando). Nenhuma alteração de roteamento sem defeito reproduzido.
+- Segurança: todas as rotas privadas com `requireUser`; todas as mutações com `assertSameOrigin`; consultas com `user_id`; segredos criptografados com AES-256-GCM e nunca devolvidos; `npm audit --omit=dev` = 0 vulnerabilidades; nenhuma dependência nova.
+- **Groq:** o modelo padrão `llama-3.3-70b-versatile` retornava HTTP 404 `model_not_found` com a chave válida. `providers/service.ts` passou a usar `openai/gpt-oss-120b` (HTTP 200 real confirmado).
+- **Chat:** falha inesperada do motor deixava mensagem do usuário órfã; `core/chat.ts` agora remove a mensagem recém-gravada e propaga o erro. Novo teste `tests/chat-orphan.test.ts`.
+- **Dashboard:** overflow horizontal em 360–430 px (449 px de largura mínima). `components/dashboard-view.tsx` recebeu `min-w-0` nas colunas do grid; medido de novo em 360/390/430/768/1440 sem overflow.
+- `.github/workflows/ci.yml` aceita `workflow_dispatch`. Criado `docs/BACKUP.md`.
+
+### Verificações reais
+
+- `npm run typecheck`: exit 0. `npx eslint .`: 0 erros/0 avisos. `npm test`: **9 arquivos, 69 testes**, todos aprovados. `npm run build`: exit 0.
+- Smoke local (`next start` + SQLite schema 2): **40/40**.
+- **Groq real (chave do projeto, valor nunca exibido):** E2E local e no preview com conta temporária excluída ao final: 17/17 verificações — teste de conexão ok, resposta real via `openai/gpt-oss-120b` (364–373 tokens), métricas de sucesso, histórico persistido com `routing.selectedProvider = groq`; falha controlada (modelo inexistente, HTTP 404) → local `completed_with_limitations`, erro sanitizado sem chave; Local First escala para Groq; nenhum segredo vazou.
+- **Backup local:** `npm run db:backup` gerou arquivo de 304 KB; `PRAGMA integrity_check = ok`; 0 violações de FK; contagens idênticas à origem em 14 tabelas (2 usuários, 4 conversas, 8 mensagens, 1 projeto, 6 memórias, 4 métricas, 4 decisões, 12 execuções, 26 auditorias).
+- **Restauração isolada:** cópia do backup aberta em outra porta; `/api/health` schema 2; login 200; 4 conversas, 1 projeto, 6 memórias (iguais à origem antes de nova escrita); cálculo `2 ** 10 = 1024` ok. Nenhuma restauração sobre produção.
+- **Revisão visual (navegador real):** larguras 360/390/430/768/1440 em dashboard, chat, provedores, configurações, fios, projetos, memória, agentes, detalhe de projeto e de fio; estados vazio, resposta local, painel de roteamento, limitação, erro de login e persistência após recarregar. Identidade preservada; overflow do dashboard corrigido. Páginas públicas do preview (/, /login, /register, /forgot) verificadas em 390/768/1440 sem overflow.
+- **Preview:** deploys `preview-20261225-stabilize-1`, `preview-20261225-sync-3` (overlay temporário) e `preview-20261225-finalclean-4`; `/api/health` 200 com D1 e `schemaVersion: 2`; smoke **40/40**; E2E Groq real 17/17; overlay temporário retorna 404.
+- **GitHub:** commits `60294f8`, `e788584`, `38089ff`, `7527c2f` (código, correções e docs técnicas) e commit de documentação desta sessão; árvore remota conferida contra o workspace: 180 arquivos, 0 divergências; workflow temporário removido; apenas `.github/workflows/ci.yml`. CI do commit final via `workflow_dispatch`: aprovada.
+
+### Produção e pendências
+
+- **Produção NÃO foi republicada nesta sessão.** Permanece no deploy `prod-20261224-routingfix-2` (schema 2, smoke 40/40 da sessão anterior). Motivo: o critério de backup remoto do D1 não pôde ser comprovado (sem credencial Cloudflare/wrangler). O código novo está validado no preview; aguarda exportação/restauração do D1 e autorização para deploy.
+- **Pendência 1:** exportar backup do D1 de produção e preview e testar restauração isolada (`docs/BACKUP.md`). Requer token Cloudflare com leitura/exportação de D1 ou uso do painel Cloudflare.
+- **Pendência 2:** contas técnicas de testes anteriores em preview/produção não puderam ser enumeradas nem removidas sem acesso direto ao D1; contas conhecidas: `pre-migration-20261224@example.com` (preview); `e2e-prod-20261224@example.com`, `e2e-prod-final-20261224@example.com` e contas `smoke-a-*`/`smoke-b-*`. Nenhuma tem privilégio administrativo. A conta criada nesta sessão no preview foi excluída.
+- **Pendência 3:** Gemini e OpenRouter não têm credenciais disponíveis; caminho de sucesso coberto por mocks e falha tratada. Groq foi validado com resposta real de sucesso.
+- **Pendência 4:** o modelo `llama-3.3-70b-versatile` pode continuar salvo em provedores criados antes desta correção; o usuário pode trocar o modelo na tela Provedores (`openai/gpt-oss-120b` é o novo padrão).

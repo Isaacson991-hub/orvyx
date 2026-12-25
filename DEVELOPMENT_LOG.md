@@ -118,3 +118,15 @@
 - Produção: publicada (`published: true`), `schemaVersion: 2`, smoke 40/40.
 - **Problema encontrado no E2E real de produção:** (1) o histórico observado do motor local em matemática elevava sua pontuação em texto livre acima do provedor externo, fazendo o local ser tentado primeiro; (2) quando o local era inadequado e o externo falhava em seguida, a resposta final mostrava o erro bruto do provedor em vez da limitação honesta local. **Correção:** pontuação local passou a ignorar histórico de categorias nas quais o motor local não é compatível e a não sofrer cooldown/indisponibilidade; fallback passou a devolver a limitação local como rede de segurança quando a última tentativa externa termina em erro. Testes adicionados; 67/67. Revalidado em preview e produção (Groq 401 → local `completed_with_limitations`, sem vazamento de segredo).
 - Limitação registrada: sem credenciais Cloudflare/wrangler no workspace, não foi possível exportar backup do D1 remoto antes do deploy; migração 2 é aditiva, testada em cópia v1 e validada no preview com dados pré-existentes. Resposta bem-sucedida de provedor externo real não foi testada por ausência de chave válida (401 comprovado e tratado).
+
+## Sessão 2026-12-25 — estabilização
+
+- Estado inicial verificado: branch local `freebuff/0c23f4ac38a4d1600cb6ba0e`, HEAD `9547f79`, workspace limpo; remoto `main` `73e67a9`; preview e produção em schema 2; `wrangler` sem autenticação.
+- Smart Router e segurança revisados; roteamento não foi mudado sem defeito reproduzido. `npm audit --omit=dev`: 0 vulnerabilidades.
+- **Groq (defeito reproduzido):** com a chave real do projeto, `llama-3.3-70b-versatile` retornou HTTP 404 `model_not_found`. Modelo padrão trocado para `openai/gpt-oss-120b`; requisição real retornou HTTP 200 e conteúdo. E2E local e no preview: resposta real persistida, métricas de sucesso, falha controlada 404 → fallback local honesto, Local First escalando para Groq, conta temporária excluída (17/17).
+- **Chat:** mensagem do usuário era mantida no histórico quando o motor lançava erro; agora é removida. Teste novo.
+- **Dashboard:** overflow horizontal em 360–430 px (449 px); `min-w-0` nas colunas do grid corrigiu; revalidado em 360/390/430/768/1440 e nas demais telas.
+- Backup local (304 KB) com integridade e FK ok, contagens idênticas; restauração em servidor isolado com login e dados conferidos. Exportação do D1 remoto segue pendente de credencial Cloudflare; `docs/BACKUP.md` criado.
+- Verificações: typecheck exit 0; ESLint 0/0; `npm test` 9 arquivos / 69 testes; build exit 0; smoke local e preview 40/40.
+- Publicação: preview em `preview-20261225-finalclean-4` (schema 2, smoke 40/40, overlay temporário 404). Produção não foi republicada: critério de backup D1 remoto não comprovado; permanece `prod-20261224-routingfix-2`.
+- GitHub: correções e docs técnicas sincronizadas (commit `7527c2f`, árvore remota conferida: 180 arquivos, 0 divergências; workflow temporário removido) e commit de documentação em seguida; CI final via `workflow_dispatch` aprovada.

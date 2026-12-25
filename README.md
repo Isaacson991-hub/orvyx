@@ -82,7 +82,7 @@ providers/      Gemini, Groq, OpenRouter (opcionais) e resolução de provedor
 database/       contrato único: adaptadores SQLite e D1, migrações versionadas
 lib/            auth, senha, criptografia, validação, API, rate limit, auditoria, settings
 public/         ícones, manifest, service worker
-scripts/        migração, backup, admin, ícones, teste de fumaça HTTP
+scripts/        migração, backup, admin, ícones, teste de fumaça HTTP (ver docs/BACKUP.md)
 tests/          suíte Vitest
 docs/           documentação técnica
 ```

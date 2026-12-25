@@ -2,36 +2,30 @@
 
 ## Última tarefa concluída
 
-Auditoria e finalização do Universal Intelligence & Smart Routing Engine (2026-12-24): 12 módulos auditados, 16 avisos do ESLint zerados, revisão visual em navegador (móvel e desktop), correção do scroll do chat vazio, suporte a `**`, 67 testes em 8 arquivos, smoke local 40/40, migração 2 testada em banco v1 com preservação de dados, backup local validado.
+Estabilização, auditoria e confiabilidade (2026-12-25): Smart Router e segurança revistos sem alterar roteamento sem defeito; Groq validado com resposta real de sucesso (`openai/gpt-oss-120b`); mensagem órfã do chat removida em falha; overflow horizontal do dashboard corrigido; backup local validado (304 KB, integridade ok, 14 tabelas idênticas) e restauração isolada comprovada; 9 arquivos / 69 testes; smoke local e preview 40/40; preview publicado e validado; GitHub sincronizado com árvore conferida (0 divergências) e CI aprovada.
 
-Verificado localmente: `npm run typecheck` (exit 0), `npx eslint .` (0 erros, 0 avisos), `npm test` (8 arquivos, 67/67), `npm run build` (exit 0) e `smoke-http.mjs` em `next start` + SQLite schema 2 (40/40).
+## Próxima ação concreta (bloqueada por credencial)
 
-## Tarefa concluída em 2026-12-24
+1. Configurar no Freebuff (Settings → Project secrets) um `CLOUDFLARE_API_TOKEN` com permissão de leitura/exportação de D1 (e `CLOUDFLARE_ACCOUNT_ID=6e5a40dd9362fb315de7ecbaad2ca12b`), ou exportar pelo painel Cloudflare.
+2. Exportar e validar os backups D1 de produção e preview (`docs/BACKUP.md`):
+   - produção: database_id `b9988225-a061-41a9-9fd9-24b7a2e6b482`
+   - preview: database_id `a448f92a-7e65-4d83-a9db-c30c99e53e85`
+3. Testar restauração em banco D1 isolado e comparar contagens.
+4. Com backup comprovado e autorização operacional, publicar em produção o código já validado no preview (`sites_setup prepare_next` + `sites deploy environment=production`), depois rodar smoke e E2E real em produção.
+5. Opcional: listar/remover contas técnicas antigas via console/exportação D1 (nunca por adivinhação de IDs; preservar contas legítimas).
 
-GitHub sincronizado preservando histórico, preview e produção publicados com schema 2, smoke 40/40 em ambos e E2E real em produção (motor local, Groq 401 com fallback local honesto, estratégia persistida, histórico e métricas). Correção final de pontuação/fallback foi encontrada no E2E de produção e revalidada.
+## Pendências conhecidas
 
-## Pendências conhecidas (não bloqueiam o uso)
-
-- Backup/exportação do D1 remoto antes de migrações futuras (sem credenciais Cloudflare/wrangler na sessão; migração 2 é aditiva e validada).
-- Teste de resposta bem-sucedida com credencial externa real válida (a chave Groq disponível retorna 401).
-
-Consulte `docs/CONTINUITY.md` para URLs, commits e resultados reais.
+- Backup/exportação do D1 remoto não executado (sem credencial Cloudflare); deploy de produção bloqueado por esse critério. Produção segue em `prod-20261224-routingfix-2` (schema 2).
+- Gemini e OpenRouter sem credencial; Groq validado com sucesso real e falha controlada.
+- Provedores já salvos com `llama-3.3-70b-versatile` precisam que o usuário escolha outro modelo na tela Provedores.
 
 ## Contexto necessário
 
 - Produção: https://orvyx-b20gfr.freebuff.site. Preview: https://orvyx-b20gfr-preview.freebuff.site.
 - Site ID: `9f65b92f-102b-4d86-bcbc-49e07518df73`.
-- Repositório: `Isaacson991-hub/orvyx` (público, branch `main`).
+- Repositório: `Isaacson991-hub/orvyx` (branch `main`).
 - Versões críticas: Next.js 16.4.6 fixo, OpenNext 1.20.12, PBKDF2 com 100.000 iterações.
 - Segredos ficam no Freebuff Sites; nenhum valor de segredo deve ser escrito em arquivo, comando ou resposta.
-- Migração 2 é aplicada de forma lazy por `ensureMigrated()`; em D1 será aplicada no primeiro acesso após o deploy.
-- `smoke-http.mjs` precisa de `ORVYX_ENCRYPTION_KEY` no servidor local para salvar chave de provedor.
-
-## Critérios de conclusão
-
-- [x] `npm run typecheck`, `npx eslint .` (0 erros, 0 avisos), `npm test` (67/67), `npm run build` e smoke local 40/40 aprovados.
-- [x] Modo local funciona sem chaves de API e sem internet; motor local continua determinístico e honesto.
-- [x] Todos os provedores elegíveis para todas as categorias; estratégias e fallback limitado implementados.
-- [x] Revisão visual da UI nova em navegador (móvel e desktop).
-- [x] Migração 2 validada em banco v1 com preservação de dados e backup local validado.
-- [x] Commit/push no GitHub, deploy em preview/produção com migração 2 no D1 e validação remota.
+- `docs/BACKUP.md` tem os procedimentos de backup e restauração.
+- `docs/CONTINUITY.md` tem o registro completo das verificações de 2026-12-24 e 2026-12-25.

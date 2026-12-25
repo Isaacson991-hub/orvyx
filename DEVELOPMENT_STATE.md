@@ -1,6 +1,6 @@
 # ORVYX — DEVELOPMENT_STATE
 
-Atualizado em: 2026-12-24 (UTC)
+Atualizado em: 2026-12-25 (UTC)
 
 ## Objetivo geral
 
@@ -12,7 +12,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 
 ## Estado atual
 
-**Concluído e verificado localmente:** backend, interface, PWA, testes, documentação, scripts, build, runtime Workers, preview e produção publicados na versão 1, código enviado ao GitHub e verificado. **Sessão 2026-12-24 (finalização):** Universal Intelligence & Smart Routing Engine auditado, 16 avisos do ESLint zerados, revisão visual em navegador (desktop e móvel) concluída, bug de rolagem do chat vazio corrigido, potência `**` aceita pelo motor local, migração 2 testada sobre banco v1 com preservação de dados, testes ampliados (67 testes, smoke 40/40), correção de pontuação/fallback encontrada no teste real de produção, GitHub sincronizado e preview/produção publicados com schema 2 e validados.
+**Sessão 2026-12-25 (estabilização):** Smart Router e segurança auditados sem alterar roteamento sem defeito; Groq validado com resposta real (`openai/gpt-oss-120b`, modelo padrão corrigido de `llama-3.3-70b-versatile` que retornava 404); mensagem órfã do chat removida em falha do motor; overflow horizontal do dashboard corrigido (`min-w-0`); backup local (304 KB) e restauração isolada comprovados; 9 arquivos / 69 testes; smoke local e preview 40/40; preview `preview-20261225-finalclean-4`; GitHub sincronizado (180 arquivos, 0 divergências); CI final aprovada. **Produção não foi republicada**: backup/exportação do D1 remoto segue pendente de credencial Cloudflare (ver `docs/BACKUP.md`) e bloqueia o deploy de produção. **Sessão 2026-12-24 (finalização):** Universal Intelligence & Smart Routing Engine auditado, 16 avisos do ESLint zerados, revisão visual em navegador (desktop e móvel) concluída, bug de rolagem do chat vazio corrigido, potência `**` aceita pelo motor local, migração 2 testada sobre banco v1 com preservação de dados, testes ampliados (67 testes, smoke 40/40), correção de pontuação/fallback encontrada no teste real de produção, GitHub sincronizado e preview/produção publicados com schema 2 e validados.
 
 - **Produção:** https://orvyx-b20gfr.freebuff.site.
 - **Preview:** https://orvyx-b20gfr-preview.freebuff.site.
@@ -56,6 +56,16 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 | Conversa aberta sem provedor externo | Limitado por design | Resposta de limitação honesta. |
 | Envio de e-mail | Não incluído | Recuperação por código. |
 | MFA / login social | Não incluído | Fora do escopo. |
+
+## Verificações reais (2026-12-25 — estabilização)
+
+- `npm run typecheck`: exit 0. `npx eslint .`: 0 erros/0 avisos. `npm test`: 9 arquivos, **69 testes** aprovados. `npm run build`: exit 0.
+- Smoke local (schema 2): **40/40**.
+- Groq real: requisição real de sucesso via API local e via preview (17/17 verificações no E2E), com falha controlada 404 e fallback local, sem vazamento de segredo.
+- Backup local: 304 KB, `integrity_check = ok`, 0 violações de FK, contagens idênticas em 14 tabelas. Restauração isolada: login, projetos, conversas, memórias e cálculo local conferidos.
+- Revisão visual em navegador (360/390/430/768/1440): overflow do dashboard corrigido; demais telas sem overflow; identidade preservada.
+- Preview `preview-20261225-finalclean-4`: `/api/health` 200 com D1 e schema 2; smoke **40/40**; overlay temporário 404.
+- Produção: permanece `prod-20261224-routingfix-2` (não republicada; aguarda backup D1 remoto).
 
 ## Verificações reais (2026-12-24)
 
@@ -108,7 +118,8 @@ Verificações da entrega anterior (2026-12-22, versão sem Smart Router): 45/45
 - `node_modules` não sobrevive a checkpoints; reinstale com `npm ci`.
 - O `wrangler dev` local não reproduz o limite de PBKDF2 nem o bug do Next 16.5; valide sempre no preview/produção.
 - A UI nova do Smart Router foi revisada visualmente em navegador (móvel e desktop) nesta sessão; ver `docs/CONTINUITY.md`.
-- Credencial externa válida não estava disponível: a chave Groq local retornou HTTP 401. O caminho de sucesso de provedor externo real segue coberto por testes com mock; o fallback real 401 foi validado em local, preview e produção.
-- Backup/exportação do D1 remoto não foi executado pela ausência de credenciais Cloudflare/wrangler no workspace; a migração 2 é aditiva (ALTER TABLE + CREATE TABLE IF NOT EXISTS), testada em cópia v1 e validada no preview com dados pré-existentes preservados.
+- Em 2026-12-25 a chave Groq do projeto foi validada com resposta real de sucesso usando `openai/gpt-oss-120b` (o padrão anterior retornava HTTP 404). Gemini e OpenRouter seguem sem credencial; caminho de sucesso coberto por mocks.
+- Backup/exportação do D1 remoto não foi executado pela ausência de credenciais Cloudflare/wrangler no workspace; backup local e restauração isolada foram comprovados e o procedimento está em `docs/BACKUP.md`. O deploy de produção de novas versões ficou pendente desse critério; produção segue em `prod-20261224-routingfix-2`.
+- Contas técnicas antigas em preview/produção não puderam ser enumeradas nem limpas sem acesso ao D1; conhecidas: `pre-migration-20261224@example.com` (preview), `e2e-prod-20261224@example.com`, `e2e-prod-final-20261224@example.com` e contas `smoke-a-*`/`smoke-b-*`. Sem privilégios administrativos.
 - A avaliação de qualidade usa sinais determinísticos (formato, repetição, evidência numérica, recusa/erro), não um juiz semântico externo.
 - Custo estimado e janela de contexto são estimativas de referência; modelos desconhecidos usam valores conservadores ou "não disponível".
