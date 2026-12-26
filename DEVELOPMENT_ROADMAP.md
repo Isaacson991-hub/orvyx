@@ -17,6 +17,8 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 | 11. Validação final | [x] | Produção testada ponta a ponta; documentação e relatório final. |
 | 12. Inteligência universal | [x] | Smart Router, 12 módulos em `intelligence/`, estratégias Adaptive/Local First/Single Provider, pontuação adaptativa, avaliação, fallback, contexto com privacidade, transparência na UI e analytics; migração 2. Auditado em 2026-12-24 (67 testes, smoke 40/40, ESLint 0/0, revisão visual móvel e desktop). |
 | 13. Deploy da inteligência universal | [x] | Código enviado ao GitHub preservando histórico; preview e produção publicados com `schemaVersion: 2`, smoke 40/40, E2E real em produção e migração 2 validada com dados pré-existentes no preview. |
+| 14. Auditoria final independente | [x] | 6 falhas reais corrigidas; 9 arquivos / 79 testes; testes reais de Gemini, Groq e OpenRouter; migração 4 (`schemaVersion: 4`); preview e produção `audit-*-20261226-1` com smoke 40/40. |
+| 15. Sincronização oficial com GitHub | [~] | Branch `sync/validated-workspace-2026-12-26` criada a partir de `b89955c` pela integração GitHub com os 21 arquivos divergentes e documentação corrigida; Pull Request para `main` aguardando revisão e autorização humana. |
 
 ## Marcos concluídos
 
@@ -30,11 +32,13 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 - [x] Push final no GitHub com código verificado (161 arquivos, zero divergências, CI aprovada).
 - [x] Smart Router universal implementado e verificado localmente (build, 67 testes, smoke 40/40, ESLint 0 avisos, revisão visual).
 - [x] Publicar a versão com Smart Router e migração 2 em preview/produção e enviar ao GitHub (2026-12-24; commits e validações em `docs/CONTINUITY.md`).
+- [x] Auditoria final independente, correção de 6 falhas reais, migração 4, 79 testes e publicação validada em preview/produção (2026-12-26).
+- [ ] Aprovar Pull Request `sync/validated-workspace-2026-12-26` e confirmar CI verde na `main`.
 
 ## Próximos passos possíveis (não solicitados nesta entrega)
 
 - [ ] Backup exportado do D1 remoto antes de novas migrações (sem credenciais Cloudflare/wrangler na sessão; migração 2 é aditiva e validada em cópia v1).
-- [ ] Teste de resposta bem-sucedida com credencial externa real válida (a chave Groq disponível retornou 401).
+- [ ] Repetir o teste real do Groq quando a cota diária gratuita renovar (já validado com resposta real em 2026-12-25 e 2026-12-26; a cota de 100 requisições/dia foi atingida nos testes).
 - [ ] Serviço de e-mail para verificação de conta e recuperação de senha.
 - [ ] Isolamento visual (screenshots automatizados) em diferentes tamanhos de tela.
 - [ ] Exportação/importação de projetos e conversas.

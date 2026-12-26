@@ -43,6 +43,7 @@ Análise estática e heurística, sem executar o código:
 
 - Detecta linguagem provável (JS/TS, Python, SQL, etc.).
 - Conta linhas, funções e classes; calcula pontuação e veredito.
+- O agente CRÍTICO envolve o resultado em `{ analysis, review }`; o motor local desembrulha `analysis` e devolve achados, veredito e linguagem reais na resposta estruturada.
 - Regras para segredos embutidos, `eval`/execução dinâmica, `innerHTML`, SQL concatenado, `pickle`, `shell=True` e outros sinais; cada achado tem severidade, linha, regra e mensagem.
 - Declara limitações: não substitui testes nem revisão humana.
 
@@ -72,10 +73,10 @@ Cada etapa declara agente, ferramenta (quando houver), entrada e dependências. 
 
 ## Roteamento e fallback externo
 
-O motor local é um candidato do Smart Router (`intelligence/`), não apenas um fallback. Cada solicitação é classificada e pontuada junto com os provedores externos ativos.
+O motor local é um candidato do Smart Router (`intelligence/`), não apenas um fallback. Cada solicitação é classificada e pontuada junto com os provedores externos ativos. Ele aparece sempre como disponível, independente do provedor padrão configurado.
 
 - **Adaptive Routing (padrão):** tarefas determinísticas que o motor local resolve com ferramentas são priorizadas por ele; texto livre, conhecimento externo e escrita criativa vão para o melhor provedor externo ativo. Sem provedor externo, o motor local responde com limitação honesta.
 - **Local First:** o motor local tenta primeiro; se declarar limitação ou não concluir, a solicitação é encaminhada ao melhor provedor externo elegível.
 - **Single Provider / manual:** o provedor escolhido recebe a solicitação, inclusive tarefas determinísticas; se falhar ou entregar resultado inadequado, outro elegível assume. Somente o modo local nunca chama serviços externos.
 
-Quando um provedor externo falha (rede, HTTP, timeout de 25 s, cancelamento ou resposta vazia) ou devolve resultado inadequado, o `FallbackManager` registra a tentativa, atualiza as métricas do provedor e tenta o próximo candidato, com no máximo 4 tentativas. Se nenhum provedor externo resolver, o motor local responde: em tarefa determinística, com o resultado exato; em conversa aberta, com uma limitação honesta e `[Fallback local] ...`. Os campos `fallbackFrom`, `notice` e `routing` explicam o ocorrido.
+Quando um provedor externo falha (rede, HTTP, timeout de 25 s, cancelamento ou resposta vazia) ou devolve resultado inadequado, o `FallbackManager` registra a tentativa, atualiza as métricas do provedor e tenta o próximo candidato, com no máximo 3 tentativas, e o motor local é sempre a última rede da cadeia. Se nenhum provedor externo resolver, o motor local responde: em tarefa determinística, com o resultado exato; em conversa aberta, com uma limitação honesta e `[Fallback local] ...`. Os campos `fallbackFrom`, `notice` e `routing` explicam o ocorrido.

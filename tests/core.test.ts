@@ -108,12 +108,19 @@ describe("motor local determinístico", () => {
       expect(out.toolsUsed).toContain("data.json");
     });
 
-    it("revisa código com bloco de linguagem e delega ao CRÍTICO", async () => {
+    it("revisa código com bloco de linguagem e delega ao CRÍTICO com achados reais", async () => {
       const out = await processWithEngine({ userId: user.id, message: "Revise este código:\n```js\nfunction x(a){ return eval(a); }\n```" });
       expect(out.intent).toBe("code");
       expect(out.structured?.kind).toBe("code");
       expect(out.toolsUsed).toContain("code.static_analysis");
       expect(out.agents.some((a) => a.id === "critico")).toBe(true);
+      const data = out.structured?.data as { findings?: { rule: string }[]; verdict?: string; language?: string };
+      expect(data.findings?.length).toBeGreaterThanOrEqual(1);
+      expect(data.findings?.some((f) => f.rule === "dynamic-execution")).toBe(true);
+      expect(data.verdict).toBe("atenção");
+      expect(data.language).toBe("javascript");
+      expect(out.reply).toContain("eval");
+      expect(out.reply).not.toContain("Nenhum sinal de risco");
     });
 
     it("organiza documento markdown com o CRIADOR", async () => {

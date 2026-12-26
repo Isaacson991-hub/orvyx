@@ -814,6 +814,11 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
     sendingRef.current = true;
     const controller = new AbortController();
     abortRef.current = controller;
+    let timedOut = false;
+    const timeoutHandle = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 75_000);
     try {
       const result = await api<{ conversation: ConversationItem; userMessage: ChatMessage; assistantMessage: ChatMessage }>("/api/chat", {
         method: "POST",
@@ -829,7 +834,11 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
       ]);
       void refreshConversations();
     } catch (err) {
-      if (isAbortError(err)) {
+      if (timedOut) {
+        setError("Tempo limite de espera excedido (75s). Se o servidor já concluiu, reabra a conversa antes de reenviar.");
+        setInput(text);
+        void refreshConversations();
+      } else if (isAbortError(err)) {
         setError("Operação cancelada neste dispositivo. Se o servidor já concluiu, a resposta aparece ao reabrir a conversa.");
         void refreshConversations();
       } else {
@@ -838,6 +847,7 @@ export function ChatView({ initialConversationId }: { initialConversationId: str
         setInput(text);
       }
     } finally {
+      window.clearTimeout(timeoutHandle);
       sendingRef.current = false;
       abortRef.current = null;
       setSending(false);

@@ -1,6 +1,6 @@
 import { processLocalRequest } from "@/core/local-engine";
 import { generateWithExternal, type ExternalProviderId } from "@/providers/service";
-import { ProviderRequestError } from "@/providers/external";
+import { ProviderRequestError, type ProviderErrorKind } from "@/providers/external";
 import { buildSharedContext } from "./context-manager";
 import { estimateTokens } from "./provider-capabilities";
 import type {
@@ -31,6 +31,7 @@ export interface ExecutionOutcome {
   latencyMs: number;
   error?: string;
   errorKind?: "provider_error" | "aborted";
+  providerErrorKind?: ProviderErrorKind;
   localResult?: EngineResult;
   context?: RoutingContextInfo;
 }
@@ -164,6 +165,7 @@ export async function executeOnProvider(input: ExecuteInput): Promise<ExecutionO
       latencyMs: Date.now() - started,
       error: message,
       errorKind: req.signal?.aborted ? "aborted" : "provider_error",
+      providerErrorKind: error instanceof ProviderRequestError ? error.kind : "unknown",
       context,
     };
   }

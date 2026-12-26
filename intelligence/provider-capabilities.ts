@@ -48,20 +48,10 @@ function uniformAffinity(value: number): Record<TaskCategory, number> {
 
 function externalAffinity(provider: ProviderId): Record<TaskCategory, number> {
   // Todos os provedores de texto são elegíveis para todas as categorias.
-  // A afinidade é igual entre eles; diferenças reais vêm de contexto, custo e histórico observado.
-  const base = uniformAffinity(0.8);
-  if (provider === "gemini") {
-    base.writing_creativity = 0.82;
-    base.research_explanation = 0.84;
-    base.document_analysis = 0.82;
-  } else if (provider === "groq") {
-    base.programming = 0.82;
-    base.math_science = 0.82;
-  } else if (provider === "openrouter") {
-    base.technology_business = 0.82;
-    base.general_conversation = 0.82;
-  }
-  return base;
+  // Nenhum provedor recebe afinidade artificial maior que outro: a escolha vem de
+  // custo, janela de contexto, disponibilidade, latência e histórico observado.
+  void provider;
+  return uniformAffinity(0.8);
 }
 
 /**
@@ -72,7 +62,7 @@ function externalAffinity(provider: ProviderId): Record<TaskCategory, number> {
 export function estimateContextWindow(provider: ProviderId, model: string): number {
   const id = model.toLowerCase();
   if (provider === "gemini") {
-    if (/gemini-(2\.5|2\.0|1\.5)/.test(id)) return 1_000_000;
+    if (/gemini-(2\.5|2\.0|1\.5|3\.)/.test(id)) return 1_000_000;
     return 32_768;
   }
   if (provider === "groq") {
@@ -103,6 +93,8 @@ interface CostRule {
 const COST_RULES: Record<Exclude<ProviderId, "local">, CostRule[]> = {
   gemini: [
     { pattern: /gemini-2\.5-flash/, inputPer1k: 0.0003, outputPer1k: 0.0025 },
+    { pattern: /gemini-3\.5-flash-lite/, inputPer1k: 0.0003, outputPer1k: 0.0025 },
+    { pattern: /gemini-3\.5-flash/, inputPer1k: 0.0003, outputPer1k: 0.0025 },
     { pattern: /gemini-2\.5-pro/, inputPer1k: 0.00125, outputPer1k: 0.01 },
     { pattern: /gemini-2\.0-flash/, inputPer1k: 0.0001, outputPer1k: 0.0004 },
     { pattern: /gemini-1\.5-flash/, inputPer1k: 0.000075, outputPer1k: 0.0003 },

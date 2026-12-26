@@ -14,10 +14,10 @@ Plataforma full-stack de inteligência autônoma, **local-first**, com motor det
 - **Memória em três camadas:** curto prazo (contexto de conversa com expiração), longo prazo (preferências e fatos) e operacional (resultados de fios). Busca lexical com relevância, deduplicação e isolamento por usuário.
 - **Fios de Intenção:** objetivo → plano com etapas e dependências → execução → revisão → resultado. Operações sensíveis param em `awaiting_approval`. Há cancelamento, retomada, recuperação de execuções interrompidas e nenhuma etapa conclui sem resultado comprovado.
 - **Projetos e arquivos:** projetos com arquivos de até 300 KB, versionamento por atualização, auditoria e limites por conta.
-- **Smart Router universal:** todos os provedores conectados podem responder a qualquer categoria (programação, matemática, ciências, filosofia, escrita, documentos, pesquisa, planejamento, conversa, tecnologia e negócios). A afinidade declarada é indicador, nunca bloqueio. Estratégias: Adaptive Routing (padrão), Local First, Single Provider e somente motor local; seleção manual disponível no chat. Pontuação adaptativa com indicadores observados (começam neutros), janela de contexto, custo estimado, latência e disponibilidade; avaliação da resposta e fallback limitado a 4 tentativas.
+- **Smart Router universal:** todos os provedores conectados podem responder a qualquer categoria (programação, matemática, ciências, filosofia, escrita, documentos, pesquisa, planejamento, conversa, tecnologia e negócios). A afinidade declarada é indicador, nunca bloqueio. Estratégias: Adaptive Routing (padrão), Local First, Single Provider e somente motor local; seleção manual disponível no chat. Pontuação adaptativa com indicadores observados (começam neutros), janela de contexto, custo estimado, latência e disponibilidade; avaliação da resposta e fallback limitado a 3 tentativas, com o motor local sempre como última rede.
 - **Transparência do roteamento:** cada resposta mostra provedor/motor usado, estratégia, categoria, complexidade, motivo da seleção, tempo, tentativas e custo estimado. A página Provedores exibe métricas observadas e as últimas decisões.
 - **Chat:** histórico persistente, anexos de arquivo, respostas estruturadas, cancelamento e escolha de motor (Automático, Local First, Somente local ou provedor manual). No modo automático, tarefas determinísticas são priorizadas pelo motor local; provedores externos recebem texto livre e qualquer categoria escolhida manualmente.
-- **Provedores externos opcionais:** Google Gemini, Groq e OpenRouter com suporte a texto em qualquer categoria. Chaves são criptografadas com AES-256-GCM no servidor e nunca voltam ao navegador. Em falha ou resultado inadequado, outro provedor elegível assume e o motor local é a última rede de segurança, com aviso explícito.
+- **Provedores externos opcionais:** Google Gemini, Groq e OpenRouter com suporte a texto em qualquer categoria. Chaves são criptografadas com AES-256-GCM no servidor e nunca voltam ao navegador. Em falha ou resultado inadequado, outro provedor elegível assume e o motor local é a última rede de segurança, com aviso explícito. Um provedor com erro de configuração (chave, permissão ou modelo inválido) fica com status de erro e sai da seleção automática até novo teste bem-sucedido ou troca de chave/modelo.
 - **Contexto e privacidade:** o ContextManager é independente do provedor, limita tokens, resume turnos antigos, recupera memórias relevantes quando autorizado e redige segredos evidentes antes de enviar dados a serviços externos.
 - **Autenticação própria:** PBKDF2-SHA256 (100.000 iterações), cookie de sessão `HttpOnly`/`SameSite=Lax`/`Secure` em HTTPS, token opaco com hash SHA-256 no banco, código de recuperação de uso único, proteção de mesma origem (CSRF), rate limit persistido e auditoria sem dados sensíveis.
 - **PWA e aparência:** temas Obsidian e Ivory, acentos Violeta, Gelo e Aurora, modo de movimento reduzido, manifest, service worker e página offline.
@@ -26,7 +26,7 @@ Plataforma full-stack de inteligência autônoma, **local-first**, com motor det
 
 Next.js 16.4.6 (App Router) · React 19.3.1 · TypeScript 6.0.3 · Tailwind CSS 4.3.5 · Vitest 5.1.2 · `lucide-react` · fontes self-hosted (Manrope e JetBrains Mono) · `sharp` (ícones) · `tsx` (scripts).
 
-Persistência: SQLite local via `node:sqlite` (sem dependência nativa) e Cloudflare D1 em produção. Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
+Persistência: SQLite local via `node:sqlite` (sem dependência nativa) e Cloudflare D1 em produção. Migrações versionadas até a v4 (`schemaVersion: 4`). Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
 
 ## Executar localmente
 
@@ -52,7 +52,7 @@ npm run admin:create -- --email admin@exemplo.com --name "Admin" --password "Sen
 ```bash
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
-npm test             # 67 testes em 8 arquivos (Vitest)
+npm test             # 79 testes em 9 arquivos (Vitest)
 npm run build        # build de produção do Next.js
 ```
 
