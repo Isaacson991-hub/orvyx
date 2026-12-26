@@ -8,6 +8,7 @@ import { buildMetricsMap } from "./provider-scoring";
 import { listProviderDescriptors } from "./provider-registry";
 import { CATEGORY_LABELS } from "./provider-capabilities";
 import { listProviderMetrics, recordAttempt, recordDecision } from "./routing-analytics";
+import { updateProviderHealth } from "@/providers/service";
 import { planRouting } from "./smart-router";
 import { classifyTask } from "./task-classifier";
 import type {
@@ -153,8 +154,18 @@ export async function runIntelligence(req: EngineRequest): Promise<EngineResult>
     };
   }
 
-  if (plan.notice && !result.notice) {
-    result = { ...result, notice: plan.notice, limitations: [...(result.limitations ?? []), plan.notice] };
+  if (plan.notice) {
+    // Preserva o motivo do roteamento (ex.: provedor pedido sem chave) mesmo quando
+    // outra tentativa também falha; o usuário vê as duas informações.
+    const existing = result.notice;
+    const notice = existing && existing !== plan.notice && !existing.includes(plan.notice) ? `${plan.notice} ${existing}` : plan.notice;
+    if (result.notice !== notice) {
+      result = {
+        ...result,
+        notice,
+        limitations: Array.from(new Set([...(result.limitations ?? []), plan.notice])),
+      };
+    }
   }
 
   const knownCosts = run.attempts
@@ -219,6 +230,13 @@ export async function runIntelligence(req: EngineRequest): Promise<EngineResult>
         costUsd: attempt.estimatedCostUsd ?? 0,
         error: attempt.error ?? attempt.reason ?? null,
       });
+      if (attempt.provider !== "local" && attempt.status !== "inadequate") {
+        await updateProviderHealth(req.userId, attempt.provider as "gemini" | "groq" | "openrouter", {
+          ok: attempt.status === "success",
+          error: attempt.status === "success" ? null : attempt.error ?? attempt.reason ?? "Falha ao chamar o provedor.",
+          errorKind: attempt.status === "success" ? null : attempt.errorKind ?? null,
+        });
+      }
     }
     const decisionId = await recordDecision({
       userId: req.userId,

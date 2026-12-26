@@ -51,7 +51,7 @@ npx wrangler dev --config freebuff.wrangler.jsonc --port 8787 --ip 127.0.0.1 \
 BASE_URL=http://127.0.0.1:8787 node scripts/smoke-http.mjs
 ```
 
-O `/api/health` deve informar `"database":"Cloudflare D1"` e `"schemaVersion":1`. As migrações são aplicadas na primeira requisição, também no D1.
+O `/api/health` deve informar `"database":"Cloudflare D1"` e `"schemaVersion":4`. As migrações são aplicadas na primeira requisição, também no D1.
 
 ## Deploy e publicação
 
@@ -63,6 +63,11 @@ O `/api/health` deve informar `"database":"Cloudflare D1"` e `"schemaVersion":1`
 6. Rode o teste de fumaça contra `https://orvyx-b20gfr.freebuff.site`.
 
 Cada operação de deploy, segredo e publicação deve usar um `requestId` novo. Para repetir uma operação que falhou de forma incerta, reutilize o mesmo `requestId`.
+
+## Verificação realizada em 2026-12-26
+
+- Preview `audit-preview-20261226-1`: `/api/health` 200 com D1 e `schemaVersion: 4`; smoke HTTP **40/40**; testes reais de Gemini, Groq e OpenRouter e verificação de prefixo `models/` aprovados.
+- Produção `audit-production-20261226-1`: `/api/health` 200 com D1 e `schemaVersion: 4`; smoke HTTP **40/40**; mesmo `request_hash` do preview. Deploy feito apenas com código; schema 4 já estava aplicado. Backup/exportação do D1 remoto continua pendente (ver `docs/BACKUP.md`).
 
 ## Verificação realizada em 2026-12-22
 

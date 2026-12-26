@@ -1,6 +1,6 @@
 # ORVYX — DEVELOPMENT_STATE
 
-Atualizado em: 2026-12-25 (UTC)
+Atualizado em: 2026-12-26 (UTC)
 
 ## Objetivo geral
 
@@ -12,7 +12,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 
 ## Estado atual
 
-**Sessão 2026-12-25 (estabilização):** Smart Router e segurança auditados sem alterar roteamento sem defeito; Groq validado com resposta real (`openai/gpt-oss-120b`, modelo padrão corrigido de `llama-3.3-70b-versatile` que retornava 404); mensagem órfã do chat removida em falha do motor; overflow horizontal do dashboard corrigido (`min-w-0`); backup local (304 KB) e restauração isolada comprovados; 9 arquivos / 69 testes; smoke local e preview 40/40; preview `preview-20261225-finalclean-4`; GitHub sincronizado (180 arquivos, 0 divergências); CI final aprovada. **Produção não foi republicada**: backup/exportação do D1 remoto segue pendente de credencial Cloudflare (ver `docs/BACKUP.md`) e bloqueia o deploy de produção. **Sessão 2026-12-24 (finalização):** Universal Intelligence & Smart Routing Engine auditado, 16 avisos do ESLint zerados, revisão visual em navegador (desktop e móvel) concluída, bug de rolagem do chat vazio corrigido, potência `**` aceita pelo motor local, migração 2 testada sobre banco v1 com preservação de dados, testes ampliados (67 testes, smoke 40/40), correção de pontuação/fallback encontrada no teste real de produção, GitHub sincronizado e preview/produção publicados com schema 2 e validados.
+**Sessão 2026-12-26 (auditoria final independente e sincronização):** 6 falhas reais corrigidas (orçamento mínimo de 256 tokens no teste de conexão dos três provedores, normalização do prefixo `models/` do Gemini também no chat, desembrulho de `{ analysis, review }` do CRÍTICO no motor local, motor local sempre disponível, status `error` para erro de configuração bloqueando seleção automática e validação de `isDefault` antes da gravação); `npm test` com **9 arquivos / 79 testes**; testes reais de Gemini, Groq e OpenRouter; migração 4 (`providers.last_error_kind` e modelo Groq `openai/gpt-oss-120b`); preview `audit-preview-20261226-1` e produção `audit-production-20261226-1` com `schemaVersion: 4` e smoke HTTP **40/40**; documentação corrigida (79 testes, schema 4, fallback de 3 tentativas, modelos padrão). **Sessão 2026-12-25 (estabilização):** Smart Router e segurança auditados sem alterar roteamento sem defeito; Groq validado com resposta real (`openai/gpt-oss-120b`, modelo padrão corrigido de `llama-3.3-70b-versatile` que retornava 404); mensagem órfã do chat removida em falha do motor; overflow horizontal do dashboard corrigido (`min-w-0`); backup local (304 KB) e restauração isolada comprovados; 9 arquivos / 69 testes; smoke local e preview 40/40; preview `preview-20261225-finalclean-4`; GitHub sincronizado (180 arquivos, 0 divergências); CI final aprovada. **Produção não foi republicada**: backup/exportação do D1 remoto segue pendente de credencial Cloudflare (ver `docs/BACKUP.md`) e bloqueia o deploy de produção. **Sessão 2026-12-24 (finalização):** Universal Intelligence & Smart Routing Engine auditado, 16 avisos do ESLint zerados, revisão visual em navegador (desktop e móvel) concluída, bug de rolagem do chat vazio corrigido, potência `**` aceita pelo motor local, migração 2 testada sobre banco v1 com preservação de dados, testes ampliados (67 testes, smoke 40/40), correção de pontuação/fallback encontrada no teste real de produção, GitHub sincronizado e preview/produção publicados com schema 2 e validados.
 
 - **Produção:** https://orvyx-b20gfr.freebuff.site.
 - **Preview:** https://orvyx-b20gfr-preview.freebuff.site.
@@ -30,7 +30,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 - **Fios de Intenção:** `threads/` — etapas, dependências, aprovação, cancelamento, retomada e recuperação de execuções interrompidas.
 - **Ferramentas:** `tools/` — 17 ferramentas registradas com schema, validação, permissões, risco e log.
 - **Provedores:** `providers/` — motor local + Gemini, Groq e OpenRouter opcionais, com timeout, criptografia de chaves e fallback via roteador. Todos os provedores são elegíveis para qualquer categoria.
-- **Persistência:** `database/` — contrato único com adaptadores `node:sqlite` (local/testes) e Cloudflare D1 (publicação). Migração 1: 15 tabelas de dados + `_migrations`. Migração 2: `user_settings.routing_strategy`, `provider_metrics`, `routing_decisions` (17 tabelas de dados + `_migrations`).
+- **Persistência:** `database/` — contrato único com adaptadores `node:sqlite` (local/testes) e Cloudflare D1 (publicação). Migração 1: 15 tabelas de dados + `_migrations`. Migração 2: `user_settings.routing_strategy`, `provider_metrics`, `routing_decisions` (17 tabelas de dados + `_migrations`). Migração 3: modelo padrão do Gemini (`gemini-3.5-flash-lite`). Migração 4: `providers.last_error_kind` e modelo aposentado do Groq (`llama-3.3-70b-versatile` → `openai/gpt-oss-120b`). Schema atual: **4**.
 - **Autenticação:** própria, cookie de sessão HttpOnly/SameSite=Lax/Secure em HTTPS, PBKDF2-SHA256 com 100.000 iterações, código de recuperação de uso único, rate limit no banco, proteção de mesma origem.
 - **Publicação:** Freebuff Sites (Cloudflare Workers via OpenNext 1.20.12 + Wrangler 4.148.0 + D1).
 
@@ -56,6 +56,15 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 | Conversa aberta sem provedor externo | Limitado por design | Resposta de limitação honesta. |
 | Envio de e-mail | Não incluído | Recuperação por código. |
 | MFA / login social | Não incluído | Fora do escopo. |
+
+## Verificações reais (2026-12-26 — auditoria final independente)
+
+- `npm run typecheck`: exit 0. `npm run lint`: exit 0. `npm test`: **9 arquivos, 79 testes**, todos aprovados. `npm run build`: exit 0.
+- Provedores reais: Gemini e OpenRouter com geração 3/3 e latências médias registradas; Groq 3/3 na primeira rodada e HTTP 429 `rate_limit` depois de atingir a cota gratuita diária (persistido como falha temporária, `available: true`). Chave inválida 401 `auth` nos três; modelo inexistente 404 Gemini/Groq e 400 OpenRouter como `not_found`; timeout classificado; saúde recuperada após troca de chave/teste.
+- Migração 4 aplicada em preview e produção (`schemaVersion: 4`), com dados preservados; `tests/migration.test.ts` valida upgrade v1 → v4.
+- Backup do workspace antes do deploy: `/tmp/orvyx-audit-backup/workspace-before-deploy-1798260839.tgz` (5,4 MB); backup de código desta sincronização em `backups/orvyx-source-backup-2026-12-26-1798266298.tgz` (503 KB, 258 itens, sem `.env.local`).
+- Preview `audit-preview-20261226-1` e produção `audit-production-20261226-1`: `/api/health` 200 com D1 e `schemaVersion: 4`; smoke HTTP **40/40**; mesmo `request_hash` nos dois ambientes.
+- Integração HTTP real: dois usuários, auto routing, seleção manual, fallback Groq 429 → OpenRouter, bloqueio após auth inválida, motor local sem chaves, persistência de 10 mensagens sem duplicatas, isolamento entre contas e chaves AES-GCM `v1.*` sem vazamento.
 
 ## Verificações reais (2026-12-25 — estabilização)
 
@@ -106,6 +115,7 @@ Verificações da entrega anterior (2026-12-22, versão sem Smart Router): 45/45
 
 ## Repositório e publicação
 
+- Sincronização 2026-12-26: branch `sync/validated-workspace-2026-12-26` criada a partir da `main` remota (`b89955c`) pela integração GitHub, com os 21 arquivos divergentes validados e a documentação corrigida; histórico remoto preservado; Pull Request para `main` aguardando revisão/autorização humana.
 - Repositório: https://github.com/Isaacson991-hub/orvyx — branch `main`; histórico remoto preservado (feature em `079724a`, seguido de commit de correção de pontuação/fallback e documentação). Árvore remota conferida contra o workspace (52/52 blobs idênticos no envio inicial).
 - Produção: https://orvyx-b20gfr.freebuff.site — `published: true`, Smart Router e migração 2 ativos (schema 2), smoke 40/40 e E2E aprovados em 2026-12-24.
 - Preview: https://orvyx-b20gfr-preview.freebuff.site — `published: true`, schema 2, smoke 40/40, dados pré-migração preservados.

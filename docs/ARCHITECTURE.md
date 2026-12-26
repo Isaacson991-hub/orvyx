@@ -53,7 +53,7 @@ Não existe dependência de serviços externos para as funções principais. Os 
 
 ## Modelo de dados
 
-17 tabelas de dados + `_migrations`, criadas por duas migrações versionadas (`database/migrations.ts`):
+17 tabelas de dados + `_migrations`, criadas por quatro migrações versionadas (`database/migrations.ts`):
 
 | Grupo | Tabelas |
 |---|---|
@@ -66,7 +66,7 @@ Não existe dependência de serviços externos para as funções principais. Os 
 | Roteamento (migração 2) | `provider_metrics`, `routing_decisions` |
 | Controle | `_migrations` |
 
-Migração 1 (`initial_schema`): 15 tabelas de dados. Migração 2 (`universal_intelligence_routing`): adiciona `user_settings.routing_strategy` e as tabelas `provider_metrics` e `routing_decisions`, sem alterar dados existentes.
+Migração 1 (`initial_schema`): 15 tabelas de dados. Migração 2 (`universal_intelligence_routing`): adiciona `user_settings.routing_strategy` e as tabelas `provider_metrics` e `routing_decisions`, sem alterar dados existentes. Migração 3 (`gemini_default_model_update`): troca o modelo salvo `gemini-2.5-flash` pelo padrão atual `gemini-3.5-flash-lite`. Migração 4 (`provider_health_and_groq_model_update`): adiciona `providers.last_error_kind` e troca o modelo aposentado `llama-3.3-70b-versatile` do Groq por `openai/gpt-oss-120b`, limpando o último teste. As migrações 3 e 4 não alteram usuários, conversas, memórias nem chaves.
 
 Todas as tabelas de dados têm `user_id` e as consultas filtram por ele. Chaves estrangeiras usam `ON DELETE CASCADE` para que a exclusão da conta remova os dados associados. `providers` tem restrição única `(user_id, provider)`.
 
@@ -82,10 +82,10 @@ As migrações são aplicadas de forma preguiçosa e idempotente por `ensureMigr
 1. `POST /api/chat` valida sessão, origem e corpo; `core/chat.ts` cria ou reutiliza a conversa, salva a mensagem do usuário e carrega até 12 turnos anteriores.
 2. `core/engine.ts` delega ao `IntelligenceCore` (`intelligence/intelligence-core.ts`):
    - `TaskClassifier` identifica categoria, complexidade, intenção, formato pedido e capacidades necessárias;
-   - `ProviderRegistry` lista motor local (sempre disponível) e provedores externos ativos com chave;
+   - `ProviderRegistry` lista motor local (sempre disponível) e provedores externos ativos com chave; provedor com erro de configuração recente fica indisponível para seleção até novo teste ou troca de chave/modelo;
    - `SmartRouter` pontua todos com `ProviderScoring` (indicadores observados neutros sem histórico) e ordena os elegíveis conforme a estratégia (`adaptive`, `local_first` ou `single`/manual);
    - `FallbackManager` executa o próximo candidato. No motor local (`core/local-engine.ts`), planos/Fios de Intenção, JSON, CSV, código, documento, matemática, memória, projetos, provedores, ajuda e saudação seguem as regras determinísticas e os agentes; em provedor externo, o `ContextManager` monta histórico, resumo, memória relevante e redige segredos antes da chamada HTTP;
-   - `ResponseEvaluator` verifica a resposta e o `FallbackManager` tenta outro provedor em falha ou resultado inadequado, com no máximo 4 tentativas;
+   - `ResponseEvaluator` verifica a resposta e o `FallbackManager` tenta outro provedor em falha ou resultado inadequado, com no máximo 3 tentativas (até 2 provedores externos e o motor local como última rede);
    - `RoutingAnalytics` registra tentativas e decisão; o resultado inclui `routing` com provedor, motor, motivo, tempo, tentativas, custo estimado, categoria e avaliação.
 3. O agente é executado por `runAgent`, que valida permissão da ferramenta, executa, registra `agent_executions` e retorna resumo, dados e limitações.
 4. A resposta final é salva uma única vez em `messages` com metadados (`provider`, `model`, `intent`, `structured`, `agents`, `toolsUsed`, `threadId`, `limitations`, `notice`, `fallbackFrom`, `totalTokens`, `routing`).

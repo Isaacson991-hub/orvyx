@@ -20,8 +20,9 @@ export async function listProviderDescriptors(userId: string): Promise<ProviderD
       model,
       enabled: isLocal ? true : status.enabled,
       configured: isLocal ? true : status.hasKey,
-      // O motor local está sempre disponível, independentemente do provedor padrão.
-      available: isLocal ? true : status.enabled && status.hasKey,
+      // O motor local está sempre disponível. Provedores externos com falha de
+      // configuração (chave/modelo) ficam indisponíveis até correção ou novo teste.
+      available: isLocal ? true : status.enabled && status.hasKey && status.available,
       capabilities: getProviderCapabilities(status.id, model),
     };
   });

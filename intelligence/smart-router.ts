@@ -2,7 +2,7 @@ import type { UserSettings } from "@/lib/settings";
 import type { CandidateScore, ProviderDescriptor, RoutingStrategy, TaskAnalysis } from "./types";
 import { scoreCandidates, type ProviderMetricsMap } from "./provider-scoring";
 
-export const MAX_ATTEMPTS = 4;
+export const MAX_ATTEMPTS = 3;
 
 export interface RoutingPlan {
   strategy: RoutingStrategy;
@@ -61,7 +61,14 @@ export function planRouting(input: PlanRoutingInput): RoutingPlan {
     reason: string,
     options: { localOnly?: boolean; notice?: string } = {},
   ): RoutingPlan => {
-    const ordered = orderedAll.slice(0, MAX_ATTEMPTS);
+    // Nunca repete um provedor e nunca deixa o motor local fora da cadeia: no máximo
+    // MAX_ATTEMPTS - 1 provedores externos, com o motor local sempre como última rede.
+    const unique = orderedAll.filter((candidate, index, list) => list.findIndex((item) => item.provider === candidate.provider) === index);
+    const localScore = unique.find((candidate) => candidate.provider === "local") ?? local;
+    const nonLocal = unique.filter((candidate) => candidate.provider !== "local");
+    const ordered = unique[0]?.provider === "local"
+      ? unique.slice(0, MAX_ATTEMPTS)
+      : [...nonLocal.slice(0, MAX_ATTEMPTS - 1), localScore];
     const selected = ordered[0];
     return {
       strategy,

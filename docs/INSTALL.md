@@ -48,7 +48,7 @@ Não comite `.env`. Segredos de produção ficam nas configurações de segredos
 
 ## Teste de fumaça HTTP
 
-O script cria duas contas temporárias com e-mails únicos, chave de provedor fictícia e verifica 33 condições: 401 sem sessão, cadastro, cookie `HttpOnly`, CSRF por origem cruzada, matemática local, memória, fio com aprovação, projeto e arquivo, agentes, ferramentas, provedores, isolamento entre as duas contas, logout e login.
+O script cria duas contas temporárias com e-mails únicos, chave de provedor fictícia e verifica 40 condições: 401 sem sessão, cadastro, cookie `HttpOnly`, CSRF por origem cruzada, matemática local, memória, fio com aprovação, projeto e arquivo, agentes, ferramentas, provedores, roteamento no chat, `/api/routing`, persistência do histórico com metadados, estratégia salva/recarregada, Local First, isolamento entre as duas contas, logout e login.
 
 ```bash
 # app local em execução
@@ -62,9 +62,9 @@ Em ambientes sem `ORVYX_ENCRYPTION_KEY`, as três verificações de chave de pro
 
 ## Banco de dados
 
-- Migrações ficam em `database/migrations.ts` e são versionadas em código. Para adicionar uma migração, acrescente um objeto `{ version, name, statements }` à lista; o Next aplica na próxima inicialização.
+- Migrações ficam em `database/migrations.ts` e são versionadas em código (versão atual: 4). Para adicionar uma migração, acrescente um objeto `{ version, name, statements }` à lista; o Next aplica na próxima inicialização.
 - Backup local: `npm run db:backup`. O arquivo gerado contém dados da aplicação (inclusive chaves de provedores criptografadas); guarde-o em local seguro.
-- Em produção o banco é D1. Use o painel/CLI da Cloudflare para exportar; `db:backup` é apenas para SQLite local.
+- Em produção o banco é D1 gerenciado pelo Freebuff Sites e não há exportação direta pelo workspace; `db:backup` é apenas para SQLite local. O procedimento e as limitações estão em [BACKUP.md](BACKUP.md).
 
 ## Solução de problemas
 
