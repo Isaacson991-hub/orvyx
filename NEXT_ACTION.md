@@ -6,7 +6,7 @@ Finalização mestre e preparação Supabase (2026-12-28): auditoria do workspac
 
 ## Próxima ação concreta
 
-1. **GitHub:** revisar o PR #1 (`sync/validated-workspace-2026-12-26` → `main`). Estado verificado: `mergeable: true`, `mergeable_state: clean`, 32 arquivos, 16 commits, CI `verify` aprovada. O merge aguarda autorização humana explícita; não foi executado.
+1. **GitHub:** revisar o PR #1 (`sync/validated-workspace-2026-12-26` → `main`). Estado verificado após a migração Supabase: branch atualizada até `2110a03` (34 commits, 56 arquivos, +3431/−288; CI `verify` aprovada na execução 52413106536), com commit de documentação no topo; `mergeable: true`. O merge aguarda autorização humana explícita; não foi executado; `main` permanece em `b89955c`.
 2. **Supabase:** restaurar a saúde do projeto `hakdzosootiraspbjlfo` (ou indicar outro projeto saudável) e salvar `SUPABASE_DB_URL` do pooler como segredo **de servidor** no Freebuff Sites/projeto Freebuff (nunca no Git nem em variável `NEXT_PUBLIC_*`).
 3. **Migração de teste:** exportar o D1 (`npm run db:export:d1 -- --source d1 --out backups/d1-export.json`, requer `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`) ou usar uma cópia SQLite; em projeto Supabase de teste vazio rodar `ORVYX_DB=supabase npm run db:migrate`, depois `npm run db:migrate:supabase -- --input backups/d1-export.json --apply` e `--verify-only`; rodar testes e smoke apontando para o banco de teste.
 4. **Produção (somente com autorização explícita):** publicar com `SUPABASE_DB_URL`/`ORVYX_DB=supabase`, confirmar `/api/health` (`Supabase PostgreSQL`, schema 5) e smoke 40/40; manter o D1 intacto como rollback. Só desativar o D1 depois da confirmação e de nova autorização.
