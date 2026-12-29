@@ -45,6 +45,7 @@ Códigos HTTP e códigos de erro: `400 BAD_REQUEST`/`VALIDATION_ERROR`, `401 UNA
 | `GET /api/account/export` | Download JSON com os dados do usuário, sem hashes de senha, código de recuperação ou chaves de provedores. |
 | `DELETE /api/account` | `{ password }`. Exclui a conta e os dados associados. |
 | `GET /api/health` | Público. Estado da aplicação, banco (`Supabase PostgreSQL`/`Cloudflare D1`/`SQLite local`), motor local e versão do schema (6 no Supabase; 4 em D1/SQLite). Em falha de banco retorna 503 `UNHEALTHY` sem detalhes internos. |
+| `POST /api/admin/d1-export` | **Temporária, administrativa e não pública.** Exporta os dados do D1 em JSON verificável no runtime autorizado. Responde 404 se `ORVYX_D1_EXPORT_TOKEN` não estiver configurado; exige `Authorization: Bearer <token>` (401 se inválido). Remover após a migração autorizada. |
 | `GET /api/dashboard` | Estatísticas reais e atividade recente do workspace. |
 
 ## Chat e conversas

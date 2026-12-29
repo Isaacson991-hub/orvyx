@@ -370,22 +370,48 @@ describe("adaptador PostgreSQL/Supabase", () => {
     }
   });
 
-  it("não cai silenciosamente para SQLite/D1 quando o motor escolhido falha", async () => {
+  it("não cai silenciosamente para SQLite/D1: produção sem Supabase falha fechado", async () => {
+    const env = process.env as Record<string, string | undefined>;
     const saved = {
       url: process.env.SUPABASE_DB_URL,
       dbUrl: process.env.DATABASE_URL,
       mode: process.env.ORVYX_DB,
-      disableD1: process.env.ORVYX_DISABLE_D1,
+      nodeEnv: process.env.NODE_ENV,
+      testMode: process.env.ORVYX_TEST_MODE,
     };
     delete process.env.SUPABASE_DB_URL;
     delete process.env.DATABASE_URL;
-    delete process.env.ORVYX_DISABLE_D1;
     try {
       process.env.ORVYX_DB = "supabase";
       await expect(getDatabase()).rejects.toMatchObject({ message: "SUPABASE_DB_URL_MISSING" });
       await resetDatabaseForTests();
+
       process.env.ORVYX_DB = "d1";
       await expect(getDatabase()).rejects.toMatchObject({ message: "D1_UNAVAILABLE" });
+      await resetDatabaseForTests();
+
+      // Auto em produção sem Supabase não pode cair para SQLite nem para D1.
+      process.env.ORVYX_DB = "auto";
+      env.NODE_ENV = "production";
+      delete process.env.ORVYX_TEST_MODE;
+      await expect(getDatabase()).rejects.toMatchObject({ message: "SUPABASE_DB_URL_MISSING" });
+      await resetDatabaseForTests();
+
+      // SQLite explícito também é bloqueado em produção.
+      process.env.ORVYX_DB = "sqlite";
+      await expect(getDatabase()).rejects.toMatchObject({ message: "SQLITE_DISABLED_IN_PRODUCTION" });
+      await resetDatabaseForTests();
+
+      process.env.ORVYX_DB = "desconhecido";
+      await expect(getDatabase()).rejects.toMatchObject({ message: "DATABASE_MODE_INVALID" });
+      await resetDatabaseForTests();
+
+      // Produção com Supabase configurado seleciona Supabase (o pool é preguiçoso).
+      process.env.ORVYX_DB = "auto";
+      process.env.SUPABASE_DB_URL = "postgresql://orvyx:fake@127.0.0.1:5432/postgres";
+      const selected = await getDatabase();
+      expect(selected.kind).toBe("supabase");
+      await resetDatabaseForTests();
     } finally {
       if (saved.url === undefined) delete process.env.SUPABASE_DB_URL;
       else process.env.SUPABASE_DB_URL = saved.url;
@@ -393,8 +419,9 @@ describe("adaptador PostgreSQL/Supabase", () => {
       else process.env.DATABASE_URL = saved.dbUrl;
       if (saved.mode === undefined) delete process.env.ORVYX_DB;
       else process.env.ORVYX_DB = saved.mode;
-      if (saved.disableD1 === undefined) delete process.env.ORVYX_DISABLE_D1;
-      else process.env.ORVYX_DISABLE_D1 = saved.disableD1;
+      env.NODE_ENV = saved.nodeEnv;
+      if (saved.testMode === undefined) delete process.env.ORVYX_TEST_MODE;
+      else process.env.ORVYX_TEST_MODE = saved.testMode;
       await resetDatabaseForTests();
     }
   });

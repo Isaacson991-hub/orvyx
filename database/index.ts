@@ -36,8 +36,8 @@ export function isSupabaseConfigured(): boolean {
   return Boolean(supabaseConnectionString());
 }
 
+/** Temporary transition mode: D1 is only reachable when explicitly requested. */
 async function resolveD1(): Promise<D1DatabaseLike | null> {
-  if (process.env.ORVYX_DB === "sqlite" || process.env.ORVYX_DB === "supabase" || process.env.ORVYX_DISABLE_D1 === "1") return null;
   try {
     const mod = (await import("@opennextjs/cloudflare")) as unknown as {
       getCloudflareContext?: (opts?: { async?: boolean }) => Promise<{ env?: Record<string, unknown> }> | { env?: Record<string, unknown> };
@@ -49,7 +49,7 @@ async function resolveD1(): Promise<D1DatabaseLike | null> {
     const binding = env?.DB as D1DatabaseLike | undefined;
     if (binding && typeof binding.prepare === "function") return binding;
   } catch {
-    // Fora do runtime Cloudflare (next dev, testes, build): usa SQLite local.
+    // Fora do runtime Cloudflare (next dev, testes, build): sem binding D1.
   }
   return null;
 }
@@ -60,23 +60,32 @@ function adapterKey(): string {
   return `${mode}|${supabase}|${defaultDbPath()}`;
 }
 
+function isProductionRuntime(): boolean {
+  return process.env.NODE_ENV === "production" && process.env.ORVYX_TEST_MODE !== "1";
+}
+
 async function createAdapter(): Promise<Db> {
-  const mode = process.env.ORVYX_DB;
-  // Supabase is the primary persistence when configured. Explicit ORVYX_DB=supabase
-  // fails clearly instead of silently falling back to local data.
-  if (mode === "supabase" || (mode !== "sqlite" && mode !== "d1" && supabaseConnectionString())) {
+  const mode = process.env.ORVYX_DB?.trim().toLowerCase();
+  // Supabase PostgreSQL is the primary persistence. There is no automatic D1
+  // fallback: production without Supabase fails closed instead of writing to
+  // another database. D1 is only reachable with explicit ORVYX_DB=d1 during the
+  // temporary transition and must be removed after the authorized cut.
+  if (mode === "supabase") {
+    if (!supabaseConnectionString()) throw new DatabaseError("SUPABASE_DB_URL_MISSING");
     return createSupabaseDb();
   }
   if (mode === "d1") {
-    // Explicit D1 mode must not silently write to SQLite or Supabase.
     const d1 = await resolveD1();
     if (!d1) throw new DatabaseError("D1_UNAVAILABLE");
     return createD1Db(d1);
   }
-  if (mode !== "sqlite") {
-    const d1 = await resolveD1();
-    if (d1) return createD1Db(d1);
+  if (mode === "sqlite") {
+    if (isProductionRuntime()) throw new DatabaseError("SQLITE_DISABLED_IN_PRODUCTION");
+    return createSqliteDb(defaultDbPath());
   }
+  if (mode && mode !== "auto") throw new DatabaseError("DATABASE_MODE_INVALID");
+  if (supabaseConnectionString()) return createSupabaseDb();
+  if (isProductionRuntime()) throw new DatabaseError("SUPABASE_DB_URL_MISSING");
   return createSqliteDb(defaultDbPath());
 }
 

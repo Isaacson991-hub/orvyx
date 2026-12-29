@@ -12,7 +12,7 @@ Este documento registra apenas procedimentos efetivamente testados na ORVYX.
 | Backups lógicos do Supabase | Pré-importação (schema 5, vazio): `backups/orvyx-supabase-pre-import-20261229-040638.json` (18 tabelas, 5 linhas, SHA-256 `9f2b180b62ee7c5812ece81c1f52ba0508dcc22f924feb8295b448b7eef79197`). Pós-migração (schema 6, sem dados): `backups/orvyx-supabase-post-migration-20261229-042044.json` (18 tabelas, 6 linhas de `_migrations`, SHA-256 `d388b0d0459cb960954e628a44f6a815dcd686ab884f54bbb9a3f607eda05c8b`). |
 | RLS e privilégios mínimos | **Testados no Supabase real** (transação revertida): 18 tabelas com RLS, 16 políticas `orvyx_owner_all` com `auth.uid()::text`, `authenticated` só com DML nas 16 tabelas de usuário, `anon` sem privilégios; leitura autorizada, bloqueio cruzado e `anon` conforme esperado. |
 | Transferência D1 → Supabase | **Parcial:** validada em schemas temporários do Supabase real (migrações 1–6, importação de 9 linhas, checksums/contagens/FKs, rejeição de FK órfã, rollback em duplicidade, schemas removidos) e em PGlite. **Não executada** no schema `public` porque o D1 remoto ainda não foi exportado. |
-| Exportação do D1 remoto | **Bloqueada:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_D1_DATABASE_ID` ausentes no ambiente e sem export pelo painel do Freebuff Sites. Nenhum dado foi inventado. D1 permanece intacto como origem/rollback. |
+| Exportação do D1 remoto | **Bloqueada na execução:** credenciais Cloudflare ausentes no ambiente. Alternativa implementada e testada localmente: rota administrativa temporária `POST /api/admin/d1-export` protegida por `ORVYX_D1_EXPORT_TOKEN`, executada no runtime do Freebuff. Falta autorização para publicar a rota no runtime real e capturar o arquivo. Nenhum dado foi inventado. D1 permanece intacto como origem/rollback. |
 | Produção e D1 | **Inalterados.** Produção continua em D1 (schema 4); corte para Supabase e desativação do D1 aguardam importação validada e autorização explícita. |
 | Backups automáticos do Supabase | **Não presumidos.** O plano pode não incluir backup automático/PITR; use backup lógico independente (`npm run db:backup:supabase`) e/ou `pg_dump`. |
 
@@ -116,7 +116,7 @@ Os bancos D1 de produção e preview ficam na conta Cloudflare do Freebuff Sites
 
 Formas autorizadas a avaliar, sem credenciais no repositório:
 
-1. endpoint autenticado no próprio deployment que gere um dump SQL (excluindo `_cf_KV`, que o D1 não permite ler), seguido de importação com Wrangler em banco isolado;
+1. endpoint autenticado no próprio deployment que gere um dump JSON/SQL (excluindo `_cf_KV`, que o D1 não permite ler) — implementado como `POST /api/admin/d1-export` com `ORVYX_D1_EXPORT_TOKEN`, retornando o mesmo formato verificável de `db:export:d1` (contagens + SHA-256 por tabela), seguido de importação validada;
 2. chamado ao suporte do Freebuff Sites (`support@freebuff.com` ou Discord `#tickets` → General Support) com o link do projeto e o ambiente desejado;
 3. migração do site para uma conta Cloudflare própria do responsável, com autorização explícita.
 

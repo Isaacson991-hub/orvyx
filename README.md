@@ -26,7 +26,7 @@ Plataforma full-stack de inteligência autônoma, **local-first**, com motor det
 
 Next.js 16.4.6 (App Router) · React 19.3.1 · TypeScript 6.0.3 · Tailwind CSS 4.3.5 · Vitest 5.1.2 · `lucide-react` · fontes self-hosted (Manrope e JetBrains Mono) · `sharp` (ícones) · `tsx` (scripts).
 
-Persistência: Supabase PostgreSQL como infraestrutura principal (adaptador `database/postgres.ts`, migrações PostgreSQL 1–6, `schemaVersion: 6` com RLS), SQLite local via `node:sqlite` para desenvolvimento/testes e Cloudflare D1 como fallback legado durante a transição (`schemaVersion: 4`). Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
+Persistência: Supabase PostgreSQL como infraestrutura principal (adaptador `database/postgres.ts`, migrações PostgreSQL 1–6, `schemaVersion: 6` com RLS), SQLite local via `node:sqlite` apenas para desenvolvimento/testes e Cloudflare D1 acessível somente em modo explícito temporário de transição/exportação (`ORVYX_DB=d1`; sem fallback automático). Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
 
 ## Executar localmente
 
@@ -49,7 +49,7 @@ npm run admin:create -- --email admin@exemplo.com --name "Admin" --password "Sen
 
 ## Persistência no Supabase
 
-Produção usa o Supabase PostgreSQL quando `SUPABASE_DB_URL` está definido (ou quando `ORVYX_DB=supabase`). Sem essa variável, o runtime Cloudflare continua no D1 legado e o desenvolvimento local usa SQLite. O schema PostgreSQL tem 17 tabelas de dados + `_migrations`, migrações 1–6 e RLS por `auth.uid()` em todas as tabelas de usuário. A autenticação própria (PBKDF2 + sessões opacas) foi mantida por compatibilidade com os usuários existentes; a `service_role` key e a string de conexão ficam somente no servidor.
+Produção usa o Supabase PostgreSQL quando `SUPABASE_DB_URL` está definido ou quando `ORVYX_DB=supabase`. Em produção sem Supabase, a aplicação falha fechado (`SUPABASE_DB_URL_MISSING`) e não usa SQLite nem D1 como fallback silencioso. O desenvolvimento local e os testes usam SQLite. O D1 só fica acessível com `ORVYX_DB=d1` explícito durante a transição autorizada e pela rota administrativa temporária de exportação (ver `docs/SUPABASE_SETUP.md`). O schema PostgreSQL tem 17 tabelas de dados + `_migrations`, migrações 1–6 e RLS por `auth.uid()` em todas as tabelas de usuário. A autenticação própria (PBKDF2 + sessões opacas) foi mantida por compatibilidade com os usuários existentes; a `service_role` key e a string de conexão ficam somente no servidor.
 
 ```bash
 npm run db:supabase:sql                         # gera supabase/migrations/*.sql
@@ -94,7 +94,7 @@ memory/         memória em três camadas
 threads/        Fios de Intenção (etapas, dependências, aprovação, retomada, recuperação)
 projects/       projetos e arquivos
 providers/      Gemini, Groq, OpenRouter (opcionais) e resolução de provedor
-database/       contrato único: adaptadores PostgreSQL/Supabase, SQLite e D1; migrações e transferência verificável
+database/       contrato único: adaptadores PostgreSQL/Supabase, SQLite e D1 (transição/exportação); migrações e transferência verificável
 lib/            auth, senha, criptografia, validação, API, rate limit, auditoria, settings
 public/         ícones, manifest, service worker
 scripts/        migração, backup, admin, ícones, teste de fumaça HTTP (ver docs/BACKUP.md)

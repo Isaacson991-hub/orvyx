@@ -23,12 +23,12 @@ Serviços de domínio
    └─ lib/* (auth, settings, rate-limit, audit, crypto)
    ▼
 database/index.ts  ◄─────────────── contrato Db ──────────────────────┘
-   ├─ Supabase PostgreSQL (pooler HTTPS/TLS) → persistência principal quando SUPABASE_DB_URL existe
-   ├─ SQLite local (node:sqlite)             → ./data/orvyx.db (dev/testes)
-   └─ Cloudflare D1 (binding DB)             → fallback legado durante a transição (OpenNext/Workers)
+   ├─ Supabase PostgreSQL (pooler TLS)       → persistência principal (SUPABASE_DB_URL)
+   ├─ SQLite local (node:sqlite)             → ./data/orvyx.db (somente dev/testes)
+   └─ Cloudflare D1 (binding DB)             → somente ORVYX_DB=d1 explícito (transição) e exportação temporária
 ```
 
-Não existe dependência de serviços externos para as funções principais. Os provedores externos são uma camada opcional para conversa aberta. O banco é selecionado por `database/index.ts`: `ORVYX_DB=supabase` (ou `SUPABASE_DB_URL` presente) usa Supabase; sem isso, o binding D1 é usado no runtime Cloudflare; nos demais casos, SQLite local.
+Não existe dependência de serviços externos para as funções principais. Os provedores externos são uma camada opcional para conversa aberta. O banco é selecionado por `database/index.ts`: `ORVYX_DB=supabase` (ou `SUPABASE_DB_URL` presente) usa Supabase; em produção sem Supabase a aplicação falha fechado (`SUPABASE_DB_URL_MISSING`), sem fallback para SQLite/D1; SQLite é usado apenas em desenvolvimento/testes (bloqueado em produção); D1 somente com `ORVYX_DB=d1` explícito durante a transição autorizada. A exportação temporária do D1 usa a rota administrativa `POST /api/admin/d1-export`, protegida por token e desabilitada por padrão.
 
 ## Estrutura de pastas
 
@@ -46,7 +46,7 @@ Não existe dependência de serviços externos para as funções principais. Os 
 | `threads/` | Fios de Intenção: criação, execução, aprovação, retomada, cancelamento, recuperação |
 | `projects/` | Projetos e arquivos |
 | `providers/` | Metadados, status, teste de conexão e chamadas aos provedores externos |
-| `database/` | Contrato `Db`, adaptadores PostgreSQL/Supabase, SQLite e D1, migrações versionadas e exportação/importação verificável |
+| `database/` | Contrato `Db`, adaptadores PostgreSQL/Supabase, SQLite e D1 (transição/exportação), migrações versionadas e exportação/importação verificável |
 | `supabase/migrations/` | SQL PostgreSQL versionado (1–6), gerado a partir de `database/postgres-migrations.ts` |
 | `lib/` | Sessão, senha, criptografia AES-256-GCM, API, rate limit, auditoria, settings |
 | `public/` | Ícones, manifest e service worker |
@@ -77,7 +77,7 @@ As migrações são aplicadas de forma preguiçosa e idempotente por `ensureMigr
 ### Adaptadores
 
 - **SQLite (`database/sqlite.ts`):** usa `process.getBuiltinModule("node:sqlite")` (`DatabaseSync`). Ativa `foreign_keys`, WAL e `busy_timeout`; cria o diretório do arquivo. Caminho: `ORVYX_DB_PATH` (padrão `./data/orvyx.db`).
-- **D1 (`database/d1.ts`):** legado; embrulha o binding `DB`; `execStatements` usa `batch` atômico. Detectado por `getCloudflareContext({ async: true })` do `@opennextjs/cloudflare` somente quando Supabase não está configurado. `ORVYX_DB=sqlite` ou `ORVYX_DISABLE_D1=1` forçam o modo local; `ORVYX_DB=supabase` nunca cai para D1/SQLite.
+- **D1 (`database/d1.ts`):** legado em transição; embrulha o binding `DB`; `execStatements` usa `batch` atômico. Nunca é escolhido automaticamente: só funciona com `ORVYX_DB=d1` explícito (e falha com `D1_UNAVAILABLE` sem binding) ou pela rota temporária de exportação `app/api/admin/d1-export/route.ts`. Deve ser removido com o binding após a migração validada e o corte autorizado. `ORVYX_DB=supabase` nunca cai para D1/SQLite.
 - **Supabase PostgreSQL (`database/postgres.ts`):** usa `pg` com a connection string do pooler em `SUPABASE_DB_URL` (somente servidor), pool padrão de 3 conexões (1–10), timeout de conexão de 10 s, TLS com verificação de certificado e hostname usando a raiz pública Supabase Root 2021 CA embutida em `database/supabase-ca.ts` (parâmetros `sslmode` da URL são removidos; `SUPABASE_CA_CERT` pode sobrescrever a âncora; `SUPABASE_DB_SSL_REJECT_UNAUTHORIZED=0` só para teste local) e `close()` aguarda `pool.end()`. Erros de conexão não causam fallback silencioso; `ORVYX_DB=d1` explícito falha com `D1_UNAVAILABLE` fora do runtime Cloudflare. Traduz `?` para `$1..$n` e `INSERT OR IGNORE` para `ON CONFLICT DO NOTHING`, normaliza parâmetros como o adaptador SQLite (booleanos → 0/1, `undefined` → `null`, objetos → JSON) e converte bigint/numeric em número. `execStatements` executa em transação única (BEGIN/COMMIT/ROLLBACK). Erros do driver viram códigos estáveis (`DATABASE_UNAVAILABLE`, `DATABASE_CONFLICT`, `DATABASE_FOREIGN_KEY`, `DATABASE_CONSTRAINT`, `DATABASE_PERMISSION`, `DATABASE_ERROR`) sem expor SQL, parâmetros ou credenciais; a API responde 503/409/400 conforme o caso.
 
 ## Fluxo do chat

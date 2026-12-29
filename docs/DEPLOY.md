@@ -1,6 +1,6 @@
 # Publicação
 
-A ORVYX é publicada no **Freebuff Sites** (Cloudflare Workers) com **OpenNext**. O destino principal de persistência é **Supabase PostgreSQL**; o **Cloudflare D1** permanece como fallback legado durante a transição, até a migração ser validada em produção e o D1 ser desativado com autorização explícita.
+A ORVYX é publicada no **Freebuff Sites** (Cloudflare Workers) com **OpenNext**. O destino principal de persistência é **Supabase PostgreSQL**. O **Cloudflare D1** não é mais fallback automático: só é acessado com `ORVYX_DB=d1` explícito durante a transição autorizada e pela rota temporária de exportação, até a migração ser validada em produção e o D1 ser desativado com autorização explícita.
 
 - Produção: https://orvyx-b20gfr.freebuff.site (publicada)
 - Preview: https://orvyx-b20gfr-preview.freebuff.site
@@ -38,9 +38,10 @@ Se o build do Worker morrer com código 137, encerre servidores locais (`wrangle
 | Nome | Obrigatório | Efeito |
 |---|---|---|
 | `ORVYX_ENCRYPTION_KEY` | recomendado | Permite salvar chaves de provedores externos com AES-256-GCM. Sem ele, o modo local funciona, mas salvar chave retorna 503 `ENCRYPTION_UNAVAILABLE`. |
-| `SUPABASE_DB_URL` | para Supabase | Connection string do pooler PostgreSQL do Supabase. **Somente servidor**; nunca `NEXT_PUBLIC_*` ou frontend. Sem ela, o runtime continua usando o D1 legado. TLS é verificado com a raiz pública Supabase Root 2021 CA embutida no código. |
+| `SUPABASE_DB_URL` | para Supabase | Connection string do pooler PostgreSQL do Supabase. **Somente servidor**; nunca `NEXT_PUBLIC_*` ou frontend. Em produção sem ela a aplicação falha fechado (`SUPABASE_DB_URL_MISSING`), sem fallback para D1/SQLite. TLS é verificado com a raiz pública Supabase Root 2021 CA embutida no código. |
 | `SUPABASE_CA_CERT` | não | Âncora TLS alternativa em PEM (texto). |
-| `ORVYX_DB` | não | `supabase` força o PostgreSQL (falha clara sem `SUPABASE_DB_URL`); `sqlite` força local; vazio/auto detecta Supabase, depois D1, depois SQLite. |
+| `ORVYX_DB` | não | `supabase` exige PostgreSQL (falha clara sem `SUPABASE_DB_URL`); vazio/auto usa Supabase quando configurado e falha fechado em produção sem ele; `sqlite` é só local/testes (bloqueado em produção); `d1` é modo explícito temporário de transição/exportação. |
+| `ORVYX_D1_EXPORT_TOKEN` | temporário | Token forte (>= 24 caracteres) para `POST /api/admin/d1-export`; sem ele a rota responde 404. Remover após a exportação. |
 | `SUPABASE_DB_POOL_MAX` | não | Pool máximo por instância (padrão 3; 1–10). |
 | `SUPABASE_DB_SSL_REJECT_UNAUTHORIZED` | não | `0` apenas para teste local controlado; o padrão verifica o certificado TLS. |
 
@@ -56,7 +57,7 @@ npx wrangler dev --config freebuff.wrangler.jsonc --port 8787 --ip 127.0.0.1 \
 BASE_URL=http://127.0.0.1:8787 node scripts/smoke-http.mjs
 ```
 
-O `/api/health` informa o motor ativo: `"database":"Cloudflare D1"` com `"schemaVersion":4` no fallback legado, ou `"database":"Supabase PostgreSQL"` com `"schemaVersion":6` quando `SUPABASE_DB_URL` está configurado. As migrações são aplicadas na primeira requisição (no PostgreSQL em transação única).
+O `/api/health` informa o motor ativo: `"database":"Cloudflare D1"` com `"schemaVersion":4` somente no modo explícito `ORVYX_DB=d1`, ou `"database":"Supabase PostgreSQL"` com `"schemaVersion":6` quando `SUPABASE_DB_URL` está configurado. Sem Supabase em produção, `/api/health` responde 503 e a API falha fechado. As migrações são aplicadas na primeira requisição (no PostgreSQL em transação única).
 
 ## Deploy e publicação
 

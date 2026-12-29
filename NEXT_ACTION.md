@@ -6,7 +6,7 @@ Estabilização e integração Supabase real (2026-12-29): conexão PostgreSQL r
 
 ## Próxima ação concreta
 
-1. **Exportar o D1 remoto (bloqueio atual):** salvar `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_D1_DATABASE_ID` como segredos de servidor ou obter o export pelo suporte do Freebuff Sites. Rodar `npm run db:export:d1 -- --source d1 --out backups/d1-export.json` e guardar o SHA-256.
+1. **Exportar o D1 remoto (bloqueio atual):** preferir a rota temporária já implementada `POST /api/admin/d1-export` no runtime do Freebuff: definir `ORVYX_D1_EXPORT_TOKEN` forte e `ORVYX_DB=d1` (modo explícito de transição) no deployment de exportação, publicar somente com autorização, chamar a rota com `Authorization: Bearer <token>`, salvar `backups/orvyx-d1-export.json` e conferir o SHA-256. Alternativas: `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_D1_DATABASE_ID` com `npm run db:export:d1 -- --source d1` ou export pelo suporte do Freebuff Sites. Remover rota, token e binding D1 depois da migração.
 2. **Importar e validar:** `npm run db:migrate:supabase -- --input backups/d1-export.json` (simulação), `--apply` em destino vazio e `--verify-only`; conferir contagens, checksums SHA-256, FKs e titularidade. Fazer backup lógico pós-importação.
 3. **Validar a aplicação contra o banco importado** (testes, RLS, smoke com limpeza) antes de qualquer corte.
 4. **Produção (somente com autorização explícita):** publicar com `SUPABASE_DB_URL`/`ORVYX_DB=supabase`, confirmar `/api/health` (`Supabase PostgreSQL`, schema 6) e smoke; manter o D1 intacto como rollback. Só desativar o D1 depois da confirmação e de nova autorização.
@@ -14,7 +14,7 @@ Estabilização e integração Supabase real (2026-12-29): conexão PostgreSQL r
 
 ## Pendências conhecidas
 
-- **BLOQUEADA — exportação do D1 remoto:** credenciais Cloudflare ausentes no ambiente; nenhum dado foi inventado. O script D1 está pronto, mas o caminho D1 remoto não foi testado contra a Cloudflare real.
+- **BLOQUEADA — exportação do D1 remoto:** credenciais Cloudflare ausentes e rota temporária de exportação ainda não publicada no runtime real (exige autorização). O endpoint e o script estão prontos; a rota foi testada localmente com binding simulado. Nenhum dado foi inventado.
 - **AGUARDANDO AUTORIZAÇÃO:** importação real dos dados no schema público, corte de produção para Supabase, desativação do D1 e merge do PR #1.
 - **AÇÃO MANUAL OPCIONAL:** configurar o segredo `SUPABASE_DB_URL` no GitHub para o teste real condicional da CI; avaliar "Enforce SSL on incoming connections" no dashboard Supabase; configurar backup lógico independente periódico.
 - **Autenticação:** própria mantida; usuários ORVYX não têm identidade automática em `auth.users`; a RLS falha fechada para JWT Supabase comum. Migração para Supabase Auth exige plano aprovado.

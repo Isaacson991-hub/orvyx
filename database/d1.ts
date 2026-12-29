@@ -2,7 +2,8 @@ import { Db, normalizeParams, RunResult } from "./types";
 
 /**
  * Structural types for the Cloudflare D1 binding. Kept local so the project
- * does not depend on a specific workers-types version.
+ * does not depend on a specific workers-types version. Used only by the
+ * temporary transition export route and explicit ORVYX_DB=d1 mode.
  */
 interface D1PreparedStatementLike {
   bind(...values: unknown[]): D1PreparedStatementLike;

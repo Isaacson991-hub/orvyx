@@ -22,7 +22,13 @@ export function errorResponse(error: unknown): NextResponse {
       { status: 503, headers: NO_STORE },
     );
   }
-  if (message === "SUPABASE_DB_URL_MISSING" || message === "DATABASE_CONFIG_INVALID") {
+  if (
+    message === "SUPABASE_DB_URL_MISSING" ||
+    message === "DATABASE_CONFIG_INVALID" ||
+    message === "D1_UNAVAILABLE" ||
+    message === "SQLITE_DISABLED_IN_PRODUCTION" ||
+    message === "DATABASE_MODE_INVALID"
+  ) {
     console.error("[orvyx:api:db]", message);
     return NextResponse.json(
       { ok: false, error: { code: "DATABASE_NOT_CONFIGURED", message: "Banco de dados não configurado no servidor." } },

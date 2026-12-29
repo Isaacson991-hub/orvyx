@@ -23,7 +23,8 @@ Atualizado em 2026-12-29 (UTC). Este documento registra apenas o que foi executa
 | Nome | Obrigatório | Função |
 |---|---|---|
 | `SUPABASE_DB_URL` | sim, para Supabase | Connection string do pooler. **Nunca** `NEXT_PUBLIC_*`, frontend, Git, log ou chat. |
-| `ORVYX_DB` | recomendado (`supabase`) | Força PostgreSQL e falha com `SUPABASE_DB_URL_MISSING`/`DATABASE_CONFIG_INVALID` em vez de cair para D1/SQLite. `d1` explícito falha com `D1_UNAVAILABLE` fora do runtime Cloudflare; `sqlite` força local. |
+| `ORVYX_DB` | recomendado (`supabase`) | Força PostgreSQL e falha com `SUPABASE_DB_URL_MISSING`/`DATABASE_CONFIG_INVALID`; nunca cai para D1/SQLite. Vazio/auto usa Supabase se houver URL; em produção sem Supabase falha fechado (`SUPABASE_DB_URL_MISSING`). `sqlite` é bloqueado em produção (`SQLITE_DISABLED_IN_PRODUCTION`). `d1` é modo explícito temporário de transição e falha com `D1_UNAVAILABLE` sem binding. |
+| `ORVYX_D1_EXPORT_TOKEN` | temporário | Token forte (>= 24 caracteres) que habilita `POST /api/admin/d1-export` no runtime do Freebuff. Sem ele a rota responde 404. Remover após a exportação. |
 | `SUPABASE_CA_CERT` | não | PEM alternativo de âncora TLS. Por padrão usa a raiz pública embutida em `database/supabase-ca.ts`. |
 | `SUPABASE_DB_POOL_MAX` | não | Pool máximo por instância (padrão 3; 1–10). |
 | `SUPABASE_DB_SSL_REJECT_UNAUTHORIZED` | não | `0` somente em teste local controlado. O padrão é verificação completa. |
@@ -35,7 +36,7 @@ Nenhum valor secreto é impresso por scripts. `database/supabase-ca.ts` contém 
 - `database/postgres.ts`: `pg` com pool (`max` 3, `idleTimeoutMillis` 10 s, `connectionTimeoutMillis` 10 s, `application_name=orvyx`), `ssl` explícito com CA e verificação de hostname. Parâmetros `sslmode`/`sslrootcert`/`sslcrl` da URL são removidos para não enfraquecer a verificação. `close()` aguarda `pool.end()`.
 - Tradução SQL: `?` → `$1..$n`, `INSERT OR IGNORE` → `ON CONFLICT DO NOTHING`, normalização de booleanos/`undefined`/objetos, bigint/numeric → número.
 - Erros do driver viram códigos estáveis (`DATABASE_UNAVAILABLE`, `DATABASE_CONFLICT`, `DATABASE_FOREIGN_KEY`, `DATABASE_CONSTRAINT`, `DATABASE_PERMISSION`, `DATABASE_CONFIG_INVALID`, `DATABASE_ERROR`) sem SQL, parâmetros ou credenciais.
-- `database/index.ts`: `ORVYX_DB=supabase` ou `SUPABASE_DB_URL` presente → Supabase; depois D1 legado (runtime Cloudflare); depois SQLite local. Falha de conexão não causa fallback silencioso para outro banco; a API responde 503 e `/api/health` mostra o motor e o schema ativos.
+- `database/index.ts`: `ORVYX_DB=supabase` ou `SUPABASE_DB_URL` presente → Supabase. Em produção sem Supabase falha fechado (`SUPABASE_DB_URL_MISSING`); não há fallback automático para D1 nem SQLite. SQLite só em desenvolvimento/testes; D1 somente com `ORVYX_DB=d1` explícito na transição. Falha de conexão não troca de banco; a API responde 503 e `/api/health` mostra o motor e o schema ativos. Os testes fixam `ORVYX_DB=sqlite` no `vitest.config.ts` para nunca gravar acidentalmente no Supabase real.
 - Diagnóstico seguro (sem imprimir a URL): `ORVYX_DB=supabase npm run db:migrate` mostra motor, versão e tabelas.
 
 ## 4. Migrações
@@ -73,6 +74,16 @@ Aplicação: `ORVYX_DB=supabase npm run db:migrate` (também ocorre de forma pre
 
 - `npm run db:export:d1 -- --source sqlite --db-path ./data/orvyx.db --out backups/export.json` (testado localmente).
 - `npm run db:export:d1 -- --source d1 --out backups/d1-export.json` requer `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_D1_DATABASE_ID`. **Não executado:** credenciais ausentes no ambiente.
+- **Alternativa sem acesso ao dashboard Cloudflare (implementada):** exportação pelo binding D1 no runtime autorizado do Freebuff. Definir `ORVYX_D1_EXPORT_TOKEN` (forte, >= 24 caracteres; `openssl rand -hex 32`) como segredo de servidor, manter o deployment atual em D1 com `ORVYX_DB=d1` explícito durante a janela de exportação e publicar a rota temporária apenas com autorização. Executar:
+  ```bash
+  curl -fsS -X POST \
+    -H "Authorization: Bearer $ORVYX_D1_EXPORT_TOKEN" \
+    "https://orvyx-b20gfr.freebuff.site/api/admin/d1-export" \
+    -o backups/orvyx-d1-export.json
+  sha256sum backups/orvyx-d1-export.json
+  npm run db:migrate:supabase -- --input backups/orvyx-d1-export.json
+  ```
+  A rota responde 404 sem token configurado, 401 com token errado, 503 sem binding e 200 com o JSON verificável (`sourceEngine: d1`, contagens e SHA-256 por tabela). `Cache-Control: no-store`; nem dados nem token são registrados em log. **Não publicada nesta sessão:** exige autorização de deploy no ambiente de produção. Após a exportação validada, remover a rota, o segredo e o binding D1.
 - `npm run db:migrate:supabase -- --input <export.json>` valida o arquivo e simula (sem escrita). `--apply` aplica migrações e importa em transação única para destino vazio; `--verify-only` confere contagens, checksums SHA-256, FKs e titularidade.
 - **Evidência real (schema temporário no Supabase, removido ao final):** migrações 1–6 aplicadas; 9 linhas importadas com `batchSize=1`; checksums e contagens conferiram; FK órfã rejeitada antes de escrita; duplicidade no meio da importação revertida (0 usuários/0 mensagens) e nova tentativa confirmada. Schemas temporários removidos (`remaining: 0`). No schema `public`, a simulação e o `--verify-only` passaram sobre o backup pós-migração.
 - **Pendente:** exportação real do D1 remoto. Sem ela, o Supabase fica com dados vazios e a produção não é cortada. Não há dados inventados.
@@ -87,7 +98,7 @@ Aplicação: `ORVYX_DB=supabase npm run db:migrate` (também ocorre de forma pre
 ## 9. Deploy
 
 - Produção atual (`https://orvyx-b20gfr.freebuff.site`) e preview continuam no D1 (schema 4), sem alteração nesta sessão.
-- Para preparar preview/produção no Supabase (somente com autorização): salvar `SUPABASE_DB_URL` e `ORVYX_DB=supabase` como segredos de servidor no ambiente, publicar e conferir `GET /api/health` → `database: "Supabase PostgreSQL"`, `schemaVersion: 6`. Não publicar antes da importação validada.
+- Para preparar preview/produção no Supabase (somente com autorização): salvar `SUPABASE_DB_URL` e `ORVYX_DB=supabase` como segredos de servidor no ambiente, publicar e conferir `GET /api/health` → `database: "Supabase PostgreSQL"`, `schemaVersion: 6`. Não publicar antes da importação validada. O código atual não faz mais fallback automático para D1; um deployment de exportação antes do corte deve usar `ORVYX_DB=d1` explícito para continuar servindo os dados atuais enquanto exporta.
 - Nenhuma migração automática de produção, merge automático ou force push é feito pela CI.
 
 ## 10. Monitoramento e verificação
@@ -100,6 +111,6 @@ Aplicação: `ORVYX_DB=supabase npm run db:migrate` (também ocorre de forma pre
 
 ## 11. Bloqueios atuais
 
-- Exportação do D1 remoto exige credenciais Cloudflare ou export pelo suporte do Freebuff Sites.
+- Exportação do D1 remoto: rota administrativa temporária implementada e testada localmente; a execução no runtime real depende de autorização para publicar com `ORVYX_D1_EXPORT_TOKEN` (ou credenciais Cloudflare/export do suporte).
 - Migração real dos dados, corte de produção e desativação do D1 aguardam essa exportação e autorização explícita.
 - Merge do PR #1 aguarda autorização explícita.
