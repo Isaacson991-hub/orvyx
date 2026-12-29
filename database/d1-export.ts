@@ -1,4 +1,5 @@
 import type { D1DatabaseLike } from "./d1";
+import { ALL_TABLES, TABLE_PRIMARY_KEYS, buildDataExport, type DataExport, type Row, type TableRows } from "./transfer";
 
 /**
  * Temporary D1 export helpers used only during the authorized D1 -> Supabase
@@ -47,4 +48,56 @@ export async function resolveD1ExportBinding(): Promise<D1DatabaseLike | null> {
     // Outside the Cloudflare runtime there is no binding.
   }
   return null;
+}
+
+export class D1SnapshotError extends Error {
+  constructor(
+    public readonly code: "D1_MISSING_TABLES" | "D1_UNKNOWN_TABLES" | "D1_SNAPSHOT_FAILED",
+    message: string,
+  ) {
+    super(message);
+    this.name = "D1SnapshotError";
+  }
+}
+
+function isInternalTable(name: string): boolean {
+  return name.startsWith("sqlite_") || name.startsWith("_cf_") || name.startsWith("d1_");
+}
+
+/**
+ * Reads every ORVYX table (17 data tables + `_migrations`) in ONE D1 batch.
+ *
+ * D1 executes a batch in a single transaction, so the rows form a consistent
+ * point-in-time snapshot across tables (foreign keys stay valid even while the
+ * application keeps receiving writes). The exporter refuses to run if an
+ * expected table is missing or if an unknown application table exists, so no
+ * table is silently omitted.
+ */
+export async function exportD1Snapshot(binding: D1DatabaseLike): Promise<DataExport> {
+  const listed = await binding
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    .all<{ name: string }>();
+  const existing = new Set((listed.results ?? []).map((row) => String(row.name)));
+  const expected = new Set<string>(ALL_TABLES);
+  const unknown = [...existing].filter((name) => !expected.has(name) && !isInternalTable(name));
+  if (unknown.length) {
+    throw new D1SnapshotError("D1_UNKNOWN_TABLES", `Tabelas não reconhecidas no D1: ${unknown.join(", ")}`);
+  }
+  const missing = ALL_TABLES.filter((table) => !existing.has(table));
+  if (missing.length) {
+    throw new D1SnapshotError("D1_MISSING_TABLES", `Tabelas ausentes no D1: ${missing.join(", ")}`);
+  }
+
+  const statements = ALL_TABLES.map((table) =>
+    binding.prepare(`SELECT * FROM ${table} ORDER BY ${TABLE_PRIMARY_KEYS[table]} ASC`),
+  );
+  const results = (await binding.batch(statements)) as { results?: Row[] }[];
+  if (!Array.isArray(results) || results.length !== ALL_TABLES.length) {
+    throw new D1SnapshotError("D1_SNAPSHOT_FAILED", "Snapshot D1 retornou quantidade inesperada de resultados.");
+  }
+  const tables: TableRows = {};
+  ALL_TABLES.forEach((table, index) => {
+    tables[table] = results[index]?.results ?? [];
+  });
+  return buildDataExport(tables, "d1");
 }

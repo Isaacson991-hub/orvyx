@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createD1Db } from "@/database/d1";
 import {
+  D1SnapshotError,
+  exportD1Snapshot,
   isD1ExportAuthorized,
   isD1ExportTokenConfigured,
   resolveD1ExportBinding,
 } from "@/database/d1-export";
-import { exportDatabase } from "@/database/transfer";
 
 /**
  * TEMPORARY admin route for exporting the legacy D1 data during the authorized
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
   try {
     const binding = await resolveD1ExportBinding();
     if (!binding) return jsonError(503, "D1_UNAVAILABLE", "Binding D1 indisponível neste runtime.");
-    const data = await exportDatabase(createD1Db(binding));
+    const data = await exportD1Snapshot(binding);
     const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
     return new NextResponse(JSON.stringify(data), {
       status: 200,
@@ -43,9 +43,10 @@ export async function POST(req: NextRequest) {
         "Content-Disposition": `attachment; filename="orvyx-d1-export-${stamp}.json"`,
       },
     });
-  } catch {
+  } catch (error) {
     // Never log export data, token or SQL details.
-    console.error("[orvyx:admin:d1-export] export failed");
-    return jsonError(500, "EXPORT_FAILED", "Falha ao exportar os dados do D1.");
+    const code = error instanceof D1SnapshotError ? error.code : "EXPORT_FAILED";
+    console.error("[orvyx:admin:d1-export]", code);
+    return jsonError(500, code, "Falha ao exportar os dados do D1.");
   }
 }

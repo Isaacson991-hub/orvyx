@@ -35,6 +35,16 @@ export function errorResponse(error: unknown): NextResponse {
       { status: 503, headers: NO_STORE },
     );
   }
+  if (message === "DATABASE_READ_ONLY") {
+    console.error("[orvyx:api:db]", message);
+    return NextResponse.json(
+      {
+        ok: false,
+        error: { code: "DATABASE_READ_ONLY", message: "Banco em modo somente leitura durante a exportação." },
+      },
+      { status: 503, headers: NO_STORE },
+    );
+  }
   if (message === "DATABASE_CONFLICT") {
     return NextResponse.json(
       { ok: false, error: { code: "CONFLICT", message: "Já existe um registro com estes dados." } },
