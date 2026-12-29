@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { createSqliteDb } from "@/database/sqlite";
 import { createPostgresDb, createSupabaseDb, mapPostgresError, translateSqlToPostgres, type PgPoolLike, type PgResult } from "@/database/postgres";
 import { postgresMigrations } from "@/database/postgres-migrations";
-import { getDatabase, resetDatabaseForTests, runMigrations } from "@/database";
+import { createReadOnlyDb, getDatabase, resetDatabaseForTests, runMigrations } from "@/database";
 import {
   DATA_TABLES,
   buildDataExport,
@@ -223,6 +223,30 @@ describe("adaptador PostgreSQL/Supabase", () => {
       expect(rlsMigration.statements.join("\n")).toContain("auth.uid()");
     } finally {
       await pglite.close();
+    }
+  });
+
+  it("modo somente leitura bloqueia escritas e mantém leituras e schema já migrado", async () => {
+    const sqlite = createSqliteDb(":memory:");
+    const previous = process.env.ORVYX_DB_READ_ONLY;
+    try {
+      await runMigrations(sqlite);
+      process.env.ORVYX_DB_READ_ONLY = "1";
+      const readOnly = createReadOnlyDb(sqlite);
+      const rows = await readOnly.all<{ x: number }>("SELECT 1 AS x");
+      expect(rows).toEqual([{ x: 1 }]);
+      await expect(readOnly.run("INSERT INTO rate_limits (key, count, reset_at) VALUES (?, ?, ?)", ["k", 1, NOW])).rejects.toMatchObject({
+        message: "DATABASE_READ_ONLY",
+      });
+      await expect(readOnly.execStatements(["CREATE TABLE extra (id TEXT)"])).rejects.toMatchObject({
+        message: "DATABASE_READ_ONLY",
+      });
+      await expect(runMigrations(readOnly)).resolves.toBeUndefined();
+      const empty = createReadOnlyDb(createSqliteDb(":memory:"));
+      await expect(runMigrations(empty)).rejects.toMatchObject({ message: "DATABASE_READ_ONLY" });
+    } finally {
+      if (previous === undefined) delete process.env.ORVYX_DB_READ_ONLY;
+      else process.env.ORVYX_DB_READ_ONLY = previous;
     }
   });
 
