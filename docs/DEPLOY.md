@@ -1,6 +1,6 @@
 # Publicação
 
-A ORVYX é publicada no **Freebuff Sites** (Cloudflare Workers) com **OpenNext** e **D1**.
+A ORVYX é publicada no **Freebuff Sites** (Cloudflare Workers) com **OpenNext**. O destino principal de persistência é **Supabase PostgreSQL**; o **Cloudflare D1** permanece como fallback legado durante a transição, até a migração ser validada em produção e o D1 ser desativado com autorização explícita.
 
 - Produção: https://orvyx-b20gfr.freebuff.site (publicada)
 - Preview: https://orvyx-b20gfr-preview.freebuff.site
@@ -38,6 +38,10 @@ Se o build do Worker morrer com código 137, encerre servidores locais (`wrangle
 | Nome | Obrigatório | Efeito |
 |---|---|---|
 | `ORVYX_ENCRYPTION_KEY` | recomendado | Permite salvar chaves de provedores externos com AES-256-GCM. Sem ele, o modo local funciona, mas salvar chave retorna 503 `ENCRYPTION_UNAVAILABLE`. |
+| `SUPABASE_DB_URL` | para Supabase | Connection string do pooler PostgreSQL do Supabase. **Somente servidor**; nunca `NEXT_PUBLIC_*` ou frontend. Sem ela, o runtime continua usando o D1 legado. |
+| `ORVYX_DB` | não | `supabase` força o PostgreSQL (falha clara sem `SUPABASE_DB_URL`); `sqlite` força local; vazio/auto detecta Supabase, depois D1, depois SQLite. |
+| `SUPABASE_DB_POOL_MAX` | não | Pool máximo por instância (padrão 3; 1–10). |
+| `SUPABASE_DB_SSL_REJECT_UNAUTHORIZED` | não | `0` apenas para teste local controlado; o padrão verifica o certificado TLS. |
 
 Configure com `sites_setup { action: "set_secret", siteId, environment, name: "ORVYX_ENCRYPTION_KEY", valueFile, requestId }`, usando um arquivo fora do Git (por exemplo em `.secrets/`, que é ignorado). Nunca mostre o valor em chat, log ou commit. Depois de definir o segredo, faça um novo deploy do ambiente para aplicá-lo.
 
@@ -51,7 +55,7 @@ npx wrangler dev --config freebuff.wrangler.jsonc --port 8787 --ip 127.0.0.1 \
 BASE_URL=http://127.0.0.1:8787 node scripts/smoke-http.mjs
 ```
 
-O `/api/health` deve informar `"database":"Cloudflare D1"` e `"schemaVersion":4`. As migrações são aplicadas na primeira requisição, também no D1.
+O `/api/health` informa o motor ativo: `"database":"Cloudflare D1"` com `"schemaVersion":4` no fallback legado, ou `"database":"Supabase PostgreSQL"` com `"schemaVersion":5` quando `SUPABASE_DB_URL` está configurado. As migrações são aplicadas na primeira requisição (no PostgreSQL em transação única).
 
 ## Deploy e publicação
 
@@ -63,6 +67,12 @@ O `/api/health` deve informar `"database":"Cloudflare D1"` e `"schemaVersion":4`
 6. Rode o teste de fumaça contra `https://orvyx-b20gfr.freebuff.site`.
 
 Cada operação de deploy, segredo e publicação deve usar um `requestId` novo. Para repetir uma operação que falhou de forma incerta, reutilize o mesmo `requestId`.
+
+## Transição para Supabase (estado em 2026-12-28)
+
+- O projeto Supabase conectado (`hakdzosootiraspbjlfo`) está com banco/auth/rest/storage `UNHEALTHY` (apenas o pooler responde) e não há `SUPABASE_DB_URL` nos segredos do workspace. Nenhuma configuração de produção foi alterada; produção continua no D1 com schema 4.
+- Para ativar o Supabase em preview/produção: (1) obter um projeto saudável e a connection string do pooler; (2) salvar `SUPABASE_DB_URL` como segredo do ambiente (nunca no repositório); (3) aplicar as migrações 1–5 e importar o export do D1 em banco de teste com `npm run db:migrate:supabase -- --apply`; (4) rodar `npm run db:migrate:supabase -- --input <export> --verify-only` e a suíte/smoke; (5) só então publicar com `ORVYX_DB=supabase` e validar `/api/health` (`Supabase PostgreSQL`, schema 5); (6) manter o D1 intacto como rollback até a confirmação e só desativá-lo com autorização explícita. Rollback imediato: remover `ORVYX_DB=supabase`/`SUPABASE_DB_URL` e voltar ao deploy que usa D1.
+- Backups: o plano gratuito do Supabase não garante backup automático/PITR; use `npm run db:backup:supabase` e/ou `pg_dump` conforme `docs/BACKUP.md`. Não presuma que backups automáticos estão disponíveis no plano contratado.
 
 ## Verificação realizada em 2026-12-26
 

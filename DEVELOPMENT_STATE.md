@@ -1,6 +1,6 @@
 # ORVYX — DEVELOPMENT_STATE
 
-Atualizado em: 2026-12-26 (UTC)
+Atualizado em: 2026-12-28 (UTC)
 
 ## Objetivo geral
 
@@ -12,7 +12,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 
 ## Estado atual
 
-**Sessão 2026-12-26 (auditoria final independente e sincronização):** 6 falhas reais corrigidas (orçamento mínimo de 256 tokens no teste de conexão dos três provedores, normalização do prefixo `models/` do Gemini também no chat, desembrulho de `{ analysis, review }` do CRÍTICO no motor local, motor local sempre disponível, status `error` para erro de configuração bloqueando seleção automática e validação de `isDefault` antes da gravação); `npm test` com **9 arquivos / 79 testes**; testes reais de Gemini, Groq e OpenRouter; migração 4 (`providers.last_error_kind` e modelo Groq `openai/gpt-oss-120b`); preview `audit-preview-20261226-1` e produção `audit-production-20261226-1` com `schemaVersion: 4` e smoke HTTP **40/40**; documentação corrigida (79 testes, schema 4, fallback de 3 tentativas, modelos padrão). **Sessão 2026-12-25 (estabilização):** Smart Router e segurança auditados sem alterar roteamento sem defeito; Groq validado com resposta real (`openai/gpt-oss-120b`, modelo padrão corrigido de `llama-3.3-70b-versatile` que retornava 404); mensagem órfã do chat removida em falha do motor; overflow horizontal do dashboard corrigido (`min-w-0`); backup local (304 KB) e restauração isolada comprovados; 9 arquivos / 69 testes; smoke local e preview 40/40; preview `preview-20261225-finalclean-4`; GitHub sincronizado (180 arquivos, 0 divergências); CI final aprovada. **Produção não foi republicada**: backup/exportação do D1 remoto segue pendente de credencial Cloudflare (ver `docs/BACKUP.md`) e bloqueia o deploy de produção. **Sessão 2026-12-24 (finalização):** Universal Intelligence & Smart Routing Engine auditado, 16 avisos do ESLint zerados, revisão visual em navegador (desktop e móvel) concluída, bug de rolagem do chat vazio corrigido, potência `**` aceita pelo motor local, migração 2 testada sobre banco v1 com preservação de dados, testes ampliados (67 testes, smoke 40/40), correção de pontuação/fallback encontrada no teste real de produção, GitHub sincronizado e preview/produção publicados com schema 2 e validados.
+**Sessão 2026-12-28 (finalização mestre, Supabase e prontidão de produção):** adaptador PostgreSQL/Supabase em `database/postgres.ts` (Supabase principal quando `SUPABASE_DB_URL` existe, D1 como fallback legado, SQLite local), migrações PostgreSQL 1–5 (`database/postgres-migrations.ts` e `supabase/migrations/`), schema Supabase **5** com RLS em 17 tabelas e 16 políticas `orvyx_owner_all` (`auth.uid()`); exportação/importação verificável D1 → Supabase com contagens, checksums SHA-256, FKs, checagem de titularidade e rollback transacional; autenticação própria mantida por compatibilidade (Supabase Auth não substituído sem migração de hashes); suíte com **11 arquivos / 90 testes (89 aprovados + 1 teste real do Supabase ignorado sem `SUPABASE_DB_URL`)**, incluindo PGlite real para RLS, isolamento e aplicação; backup local `backups/orvyx-pre-supabase-1798496803.tgz` (504 KB, SHA-256 `167643ec23b28b3a4cd4a2a275ae2a842546286e0e61bad97987ec0d20bec350`); PR #1 continua aberto e limpo, `main` em `b89955c` e D1 de produção intacto. **Bloqueado:** projeto Supabase conectado `hakdzosootiraspbjlfo` com banco/auth/rest/storage `UNHEALTHY` e ausência de `SUPABASE_DB_URL`; migração remota, restauração real, corte de produção e desativação do D1 aguardam autorização e credenciais saudáveis. **Sessão 2026-12-26 (auditoria final independente e sincronização):** 6 falhas reais corrigidas (orçamento mínimo de 256 tokens no teste de conexão dos três provedores, normalização do prefixo `models/` do Gemini também no chat, desembrulho de `{ analysis, review }` do CRÍTICO no motor local, motor local sempre disponível, status `error` para erro de configuração bloqueando seleção automática e validação de `isDefault` antes da gravação); `npm test` com **9 arquivos / 79 testes**; testes reais de Gemini, Groq e OpenRouter; migração 4 (`providers.last_error_kind` e modelo Groq `openai/gpt-oss-120b`); preview `audit-preview-20261226-1` e produção `audit-production-20261226-1` com `schemaVersion: 4` e smoke HTTP **40/40**; documentação corrigida (79 testes, schema 4, fallback de 3 tentativas, modelos padrão). **Sessão 2026-12-25 (estabilização):** Smart Router e segurança auditados sem alterar roteamento sem defeito; Groq validado com resposta real (`openai/gpt-oss-120b`, modelo padrão corrigido de `llama-3.3-70b-versatile` que retornava 404); mensagem órfã do chat removida em falha do motor; overflow horizontal do dashboard corrigido (`min-w-0`); backup local (304 KB) e restauração isolada comprovados; 9 arquivos / 69 testes; smoke local e preview 40/40; preview `preview-20261225-finalclean-4`; GitHub sincronizado (180 arquivos, 0 divergências); CI final aprovada. **Produção não foi republicada**: backup/exportação do D1 remoto segue pendente de credencial Cloudflare (ver `docs/BACKUP.md`) e bloqueia o deploy de produção. **Sessão 2026-12-24 (finalização):** Universal Intelligence & Smart Routing Engine auditado, 16 avisos do ESLint zerados, revisão visual em navegador (desktop e móvel) concluída, bug de rolagem do chat vazio corrigido, potência `**` aceita pelo motor local, migração 2 testada sobre banco v1 com preservação de dados, testes ampliados (67 testes, smoke 40/40), correção de pontuação/fallback encontrada no teste real de produção, GitHub sincronizado e preview/produção publicados com schema 2 e validados.
 
 - **Produção:** https://orvyx-b20gfr.freebuff.site.
 - **Preview:** https://orvyx-b20gfr-preview.freebuff.site.
@@ -30,7 +30,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 - **Fios de Intenção:** `threads/` — etapas, dependências, aprovação, cancelamento, retomada e recuperação de execuções interrompidas.
 - **Ferramentas:** `tools/` — 17 ferramentas registradas com schema, validação, permissões, risco e log.
 - **Provedores:** `providers/` — motor local + Gemini, Groq e OpenRouter opcionais, com timeout, criptografia de chaves e fallback via roteador. Todos os provedores são elegíveis para qualquer categoria.
-- **Persistência:** `database/` — contrato único com adaptadores `node:sqlite` (local/testes) e Cloudflare D1 (publicação). Migração 1: 15 tabelas de dados + `_migrations`. Migração 2: `user_settings.routing_strategy`, `provider_metrics`, `routing_decisions` (17 tabelas de dados + `_migrations`). Migração 3: modelo padrão do Gemini (`gemini-3.5-flash-lite`). Migração 4: `providers.last_error_kind` e modelo aposentado do Groq (`llama-3.3-70b-versatile` → `openai/gpt-oss-120b`). Schema atual: **4**.
+- **Persistência:** `database/` — contrato único com adaptadores PostgreSQL/Supabase (`database/postgres.ts`, principal quando `SUPABASE_DB_URL` existe ou `ORVYX_DB=supabase`), `node:sqlite` (local/testes) e Cloudflare D1 (fallback legado). SQLite/D1: migrações 1–4, schema **4**. PostgreSQL/Supabase: migrações 1–5 (equivalentes + `supabase_row_level_security` com RLS e políticas `auth.uid()`), schema **5**, arquivos gerados em `supabase/migrations/`. 17 tabelas de dados + `_migrations`.
 - **Autenticação:** própria, cookie de sessão HttpOnly/SameSite=Lax/Secure em HTTPS, PBKDF2-SHA256 com 100.000 iterações, código de recuperação de uso único, rate limit no banco, proteção de mesma origem.
 - **Publicação:** Freebuff Sites (Cloudflare Workers via OpenNext 1.20.12 + Wrangler 4.148.0 + D1).
 
@@ -42,7 +42,7 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 | Dashboard | Concluído | Estatísticas reais e atividade recente. |
 | Chat | Concluído | Histórico, anexos, resultados estruturados, cancelamento, seletor com Automático/Local First/Somente local/provedor manual e painel de roteamento. |
 | Motor local | Concluído | Matemática, CSV/TSV, JSON, código, documento, memória, projetos, fios; sem simular LLM. |
-| Smart Router universal | Concluído (local) | Todos os provedores elegíveis para todas as categorias; Adaptive Routing (padrão), Local First, Single Provider, somente local e seleção manual; pontuação adaptativa com indicadores observados; fallback limitado a 4 tentativas; transparência no chat e na página Provedores; analytics persistido. |
+| Smart Router universal | Concluído (local) | Todos os provedores elegíveis para todas as categorias; Adaptive Routing (padrão), Local First, Single Provider, somente local e seleção manual; pontuação adaptativa com indicadores observados; fallback limitado a 3 tentativas; transparência no chat e na página Provedores; analytics persistido. |
 | Contexto compartilhado | Concluído (local) | Histórico, resumo de turnos antigos, memória relevante, orçamento de tokens e redação de segredos antes de envio externo. |
 | Nove agentes | Concluído | Execuções reais registradas em `agent_executions`. |
 | 17 ferramentas | Concluído | Schema, permissões, aprovação e log. |
@@ -56,6 +56,14 @@ Nenhum arquivo, código, banco, histórico ou configuração da EIDRA ou de proj
 | Conversa aberta sem provedor externo | Limitado por design | Resposta de limitação honesta. |
 | Envio de e-mail | Não incluído | Recuperação por código. |
 | MFA / login social | Não incluído | Fora do escopo. |
+
+## Verificações reais (2026-12-28 — Supabase e prontidão de produção)
+
+- `npm run typecheck`: exit 0. `npm run lint`: 0 erros/0 avisos. `npm test`: **11 arquivos, 90 testes (89 aprovados, 1 ignorado)**; o ignorado é o teste real de conexão Supabase, executado somente quando `SUPABASE_DB_URL` existe. `npm run build`: exit 0.
+- PGlite/PostgreSQL 17 em memória: migrações 1→5 preservando dados e modelos; RLS com dois usuários bloqueando leitura, update, delete e insert cruzados; importação SQLite→PostgreSQL com contagens/checksums/FKs; rollback total em duplicidade e em origem inválida; aplicação completa (auth, chat `2 ** 10 = 1024`, memória, projetos, fios, provedores, dashboard e cascata) sobre SQL real.
+- Projeto Supabase conectado `hakdzosootiraspbjlfo`: `SUPABASE_LIST_TABLES` e consulta SQL falharam com HTTP 544/timeout; saúde retornou banco/auth/rest/storage `UNHEALTHY` (apenas pooler ativo). Nenhum schema foi aplicado e nenhuma configuração remota foi alterada. Projeto inativo `qwcqnoygvpdfxrlgeszz` não foi tocado.
+- Backup de código antes da migração: `backups/orvyx-pre-supabase-1798496803.tgz` (504 KB, 256 itens, `.env.local` excluído, `gzip -t` OK, SHA-256 `167643ec23b28b3a4cd4a2a275ae2a842546286e0e61bad97987ec0d20bec350`).
+- GitHub: PR #1 aberto, `mergeable: true`, `mergeable_state: clean`, 32 arquivos, 16 commits, CI `verify` aprovada; `main` em `b89955c` e branch em `efc2c1b` sem alterações remotas nesta sessão.
 
 ## Verificações reais (2026-12-26 — auditoria final independente)
 
@@ -103,7 +111,7 @@ Verificações da entrega anterior (2026-12-22, versão sem Smart Router): 45/45
 - Smart Router: afinidade declarada nunca bloqueia categoria; só capacidade técnica real, disponibilidade, janela de contexto e histórico observado afetam a ordem.
 - Indicadores observados começam neutros (0,5); custo estimado usa tabela de referência aproximada e retorna "não disponível" para modelo desconhecido.
 - Estratégia padrão: Adaptive Routing. Single Provider é acionado por seleção manual ou provedor padrão externo preferencial; Local First tenta o motor local primeiro.
-- Fallback é limitado a 4 tentativas (um candidato por provedor), sem execução paralela.
+- Fallback é limitado a 3 tentativas (um candidato por provedor), sem execução paralela.
 - Contexto externo inclui histórico recente, resumo, memórias relevantes quando `memoryEnabled` está ativo e redige segredos evidentes; o motor local recebe os dados originais.
 - Migração 2 é aditiva e não altera dados existentes.
 
@@ -122,6 +130,9 @@ Verificações da entrega anterior (2026-12-22, versão sem Smart Router): 45/45
 - Contas de teste do teste de fumaça existem nos bancos de preview e produção (e-mails únicos `smoke-a-*`/`smoke-b-*`), isoladas entre si e sem privilégios administrativos.
 
 ## Problemas conhecidos / observações
+
+- **Supabase remoto bloqueado (2026-12-28):** projeto conectado `UNHEALTHY` (HTTP 544/timeout no banco; apenas pooler responde) e `SUPABASE_DB_URL` ausente. A aplicação funciona em SQLite/D1, mas a migração remota D1 → Supabase, a restauração real, o corte de produção e a retirada do D1 não foram executados. O D1 de produção permanece intacto e é o fallback; nenhuma configuração de produção foi alterada.
+- **Supabase Auth:** não substituído; hashes PBKDF2 existentes não são importáveis diretamente. Autenticação própria, sessões, proteção de rotas e RLS PostgreSQL permanecem ativos e testados; uma futura migração para Supabase Auth exige plano de reset/convivência aprovado.
 
 - `freebuff-sites-build/` e `freebuff.wrangler.jsonc` são gerados pelo Freebuff Sites e ignorados pelo Git. `freebuff.open-next.config.ts` e `AGENTS.md` também são gerados e ignorados.
 - O build do Worker pode ser encerrado por memória (código 137) se houver servidores locais ativos; encerre-os antes de `prepare_next`.

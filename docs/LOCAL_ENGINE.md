@@ -1,5 +1,7 @@
 # Motor local
 
+> Nota de persistência (2026-12-28): o motor local não foi alterado pela migração para Supabase PostgreSQL. A suíte `tests/postgres-app.test.ts` confirma que o cálculo local (`2 ** 10 = 1024`), roteamento, memória, projetos e fios funcionam sobre o adaptador PostgreSQL com o mesmo contrato do SQLite.
+
 O motor local (`orvyx-local-v1`) é determinístico. Ele reconhece intenções por regras, executa ferramentas reais e devolve resultados estruturados. **Não** gera texto livre, não finge raciocínio de LLM e não acessa a internet.
 
 ## Intenções reconhecidas

@@ -1,5 +1,7 @@
 # Inteligência universal e Smart Router
 
+> Auditoria de 2026-12-28: SmartRouter, ProviderRegistry, TaskClassifier, ProviderScoring, FallbackManager, ExecutionManager, IntelligenceCore, ResponseEvaluator, ProviderCapabilities e Local Engine foram revalidados sem alterar o comportamento funcional. `MAX_ATTEMPTS = 3` permanece em `intelligence/smart-router.ts`; provedores padrão preservados (local `orvyx-local-v1`, Gemini `gemini-3.5-flash-lite`, Groq `openai/gpt-oss-120b`, OpenRouter `openai/gpt-4o-mini`). A suíte tem 11 arquivos / 90 testes (89 aprovados + 1 teste real do Supabase ignorado sem `SUPABASE_DB_URL`), incluindo 21 testes de inteligência e 16 de provedores. Nenhum provedor externo foi declarado operacional novo nesta sessão; testes reais anteriores continuam registrados abaixo.
+
 A ORVYX escolhe dinamicamente entre o motor local e qualquer provedor externo conectado. Nenhum provedor é especialista exclusivo: todos são elegíveis para todas as categorias. A afinidade por categoria é apenas um indicador de adequação, nunca um bloqueio. Só capacidades técnicas reais (texto livre, ferramentas determinísticas, janela de contexto, disponibilidade) limitam o que cada motor consegue fazer.
 
 ## Módulos (`intelligence/`)

@@ -13,8 +13,10 @@
 
 ## Autorização e isolamento
 
-- Todas as rotas privadas chamam `requireUser()` (401 sem sessão).
+- Todas as rotas privadas chamam `requireUser()` (401 sem sessão) e o layout `app/(app)` redireciona para `/login` sem usuário; a sessão expira em 30 dias e tokens inválidos/expirados são rejeitados e removidos.
 - Toda consulta e escrita de dados inclui `user_id = ?` do usuário da sessão. Acessar recurso de outro usuário retorna `404` (não revela existência).
+- **RLS no Supabase PostgreSQL:** a migração 5 ativa Row Level Security nas 17 tabelas. As 16 tabelas de usuário têm a política `orvyx_owner_all` (`id = auth.uid()` em `users`; `user_id = auth.uid()` nas demais) para `authenticated`, com `WITH CHECK` impedindo escrita em nome de outro usuário. `anon` não tem privilégios e `rate_limits`/`_migrations` são exclusivas do papel de serviço. Testado com dois usuários reais em PostgreSQL (PGlite): leitura, atualização, exclusão e inserção cruzada são bloqueadas.
+- **Autenticação e Supabase Auth:** a autenticação própria (PBKDF2 + sessões opacas) foi mantida porque os hashes existentes não são importáveis para o Supabase Auth sem reset de senha; substituí-la agora bloquearia contas. A integração futura com Supabase Auth exige plano de migração/convivência aprovado. O servidor acessa o PostgreSQL com credencial de serviço somente no backend; nenhuma chave `service_role` ou `SUPABASE_DB_URL` é exposta ao frontend.
 - Ferramentas têm `allowedAgents`; o runtime também verifica a lista do agente. Ferramenta não autorizada → execução falha/403.
 - Aprovação em Fio de Intenção só pode ser dada pelo dono do fio e apenas para etapa pendente com ferramenta sensível.
 
@@ -34,7 +36,8 @@ Limites fixos persistidos em `rate_limits`, compartilhados entre instâncias. Ex
 - A chave nunca é retornada pela API, não aparece em logs e não é exportada em `GET /api/account/export`. A interface só mostra "configurada" e permite substituir ou remover.
 - Sem `ORVYX_ENCRYPTION_KEY`, salvar chave retorna `503 ENCRYPTION_UNAVAILABLE`.
 - URLs base dos provedores são fixas; tentar alterar `baseUrl` retorna 400. Mensagens de erro de provedores são sanitizadas para remover tokens, chaves `key=` e prefixos conhecidos (`AIza`, `gsk_`, `sk-or-`).
-- Variáveis de ambiente e segredos nunca são embutidos no bundle do cliente. Em produção, `ORVYX_ENCRYPTION_KEY` fica nos segredos do Freebuff Sites.
+- Variáveis de ambiente e segredos nunca são embutidos no bundle do cliente. Em produção, `ORVYX_ENCRYPTION_KEY` e `SUPABASE_DB_URL` ficam nos segredos do servidor (nunca `NEXT_PUBLIC_*`).
+- **Banco:** a conexão Supabase usa TLS com verificação de certificado por padrão e pool limitado; erros do driver são convertidos em códigos estáveis sem SQL, parâmetros ou credenciais. O adaptador não registra a connection string.
 
 ## Auditoria
 

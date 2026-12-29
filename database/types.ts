@@ -6,17 +6,18 @@ export interface RunResult {
 }
 
 /**
- * Minimal database contract. Two adapters implement it: node:sqlite (local /
- * tests) and Cloudflare D1 (published site). Domain code never talks to a
- * driver directly.
+ * Minimal database contract. Adapters implement it: node:sqlite (local /
+ * tests), Cloudflare D1 (legacy published site) and Supabase PostgreSQL
+ * (primary production persistence). Domain code never talks to a driver
+ * directly.
  */
 export interface Db {
-  readonly kind: "sqlite" | "d1";
+  readonly kind: "sqlite" | "d1" | "supabase";
   all<T>(sql: string, params?: unknown[]): Promise<T[]>;
   get<T>(sql: string, params?: unknown[]): Promise<T | undefined>;
   run(sql: string, params?: unknown[]): Promise<RunResult>;
   execStatements(statements: string[]): Promise<void>;
-  close?(): void;
+  close?(): void | Promise<void>;
 }
 
 export function normalizeParams(params: unknown[] = []): DbParam[] {

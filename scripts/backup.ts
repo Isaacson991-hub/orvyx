@@ -22,7 +22,10 @@ function stamp(): string {
 async function main() {
   const source = process.env.ORVYX_DB_PATH || "./data/orvyx.db";
   if (source === ":memory:") throw new Error("Banco em memória não pode ser copiado. Defina ORVYX_DB_PATH para um arquivo.");
-  if (process.env.ORVYX_DB === "d1") throw new Error("Backup local não se aplica ao D1. Use o painel/CLI da Cloudflare para exportar o D1.");
+  if (process.env.ORVYX_DB === "d1") throw new Error("Backup local não se aplica ao D1. Use npm run db:export:d1 -- --source d1.");
+  if (process.env.ORVYX_DB === "supabase" || (process.env.SUPABASE_DB_URL && process.env.ORVYX_DB !== "sqlite")) {
+    throw new Error("Backup SQLite local não se aplica ao Supabase. Use npm run db:backup:supabase ou pg_dump com SUPABASE_DB_URL.");
+  }
 
   await ensureMigrated();
   await getDatabase();

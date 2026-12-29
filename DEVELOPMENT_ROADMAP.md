@@ -18,7 +18,9 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 | 12. Inteligência universal | [x] | Smart Router, 12 módulos em `intelligence/`, estratégias Adaptive/Local First/Single Provider, pontuação adaptativa, avaliação, fallback, contexto com privacidade, transparência na UI e analytics; migração 2. Auditado em 2026-12-24 (67 testes, smoke 40/40, ESLint 0/0, revisão visual móvel e desktop). |
 | 13. Deploy da inteligência universal | [x] | Código enviado ao GitHub preservando histórico; preview e produção publicados com `schemaVersion: 2`, smoke 40/40, E2E real em produção e migração 2 validada com dados pré-existentes no preview. |
 | 14. Auditoria final independente | [x] | 6 falhas reais corrigidas; 9 arquivos / 79 testes; testes reais de Gemini, Groq e OpenRouter; migração 4 (`schemaVersion: 4`); preview e produção `audit-*-20261226-1` com smoke 40/40. |
-| 15. Sincronização oficial com GitHub | [~] | Branch `sync/validated-workspace-2026-12-26` criada a partir de `b89955c` pela integração GitHub com os 21 arquivos divergentes e documentação corrigida; Pull Request para `main` aguardando revisão e autorização humana. |
+| 15. Sincronização oficial com GitHub | [~] | Branch `sync/validated-workspace-2026-12-26` em `efc2c1b`, PR #1 aberto e limpo (32 arquivos, CI aprovada); aguarda autorização humana para merge na `main` (`b89955c`). |
+| 16. Persistência Supabase PostgreSQL | [~] | Adaptador, migrações 1–5, RLS, exportação/importação verificável e testes PGlite concluídos; migração remota bloqueada (projeto Supabase `UNHEALTHY` e sem `SUPABASE_DB_URL`). |
+| 17. Prontidão de produção | [~] | Código/testes/build aprovados; D1 segue como fallback legado intacto. Corte de produção para Supabase e retirada do D1 aguardam ambiente saudável, backup remoto validado e autorização explícita. |
 
 ## Marcos concluídos
 
@@ -33,7 +35,10 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 - [x] Smart Router universal implementado e verificado localmente (build, 67 testes, smoke 40/40, ESLint 0 avisos, revisão visual).
 - [x] Publicar a versão com Smart Router e migração 2 em preview/produção e enviar ao GitHub (2026-12-24; commits e validações em `docs/CONTINUITY.md`).
 - [x] Auditoria final independente, correção de 6 falhas reais, migração 4, 79 testes e publicação validada em preview/produção (2026-12-26).
-- [ ] Aprovar Pull Request `sync/validated-workspace-2026-12-26` e confirmar CI verde na `main`.
+- [x] Adaptador PostgreSQL/Supabase, migrações 1–5 com RLS, transferência verificável e testes com PGlite (2026-12-28; 90 testes, 89 aprovados + 1 ignorado).
+- [ ] Aprovar Pull Request #1 (`sync/validated-workspace-2026-12-26`) e confirmar CI verde na `main`.
+- [ ] Restaurar saúde do projeto Supabase (ou indicar projeto saudável), configurar `SUPABASE_DB_URL` como segredo de servidor e executar a migração D1 → Supabase em ambiente de teste com verificação de contagens/checksums/FKs.
+- [ ] Após validação em teste e autorização explícita: migrar produção, validar smoke/health (`Supabase PostgreSQL`, schema 5) e só então planejar a retirada do D1.
 
 ## Próximos passos possíveis (não solicitados nesta entrega)
 

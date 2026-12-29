@@ -26,7 +26,7 @@ Plataforma full-stack de inteligência autônoma, **local-first**, com motor det
 
 Next.js 16.4.6 (App Router) · React 19.3.1 · TypeScript 6.0.3 · Tailwind CSS 4.3.5 · Vitest 5.1.2 · `lucide-react` · fontes self-hosted (Manrope e JetBrains Mono) · `sharp` (ícones) · `tsx` (scripts).
 
-Persistência: SQLite local via `node:sqlite` (sem dependência nativa) e Cloudflare D1 em produção. Migrações versionadas até a v4 (`schemaVersion: 4`). Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
+Persistência: Supabase PostgreSQL como infraestrutura principal (adaptador `database/postgres.ts`, migrações PostgreSQL 1–5, `schemaVersion: 5` com RLS), SQLite local via `node:sqlite` para desenvolvimento/testes e Cloudflare D1 como fallback legado durante a transição (`schemaVersion: 4`). Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
 
 ## Executar localmente
 
@@ -47,12 +47,27 @@ Para gerar um administrador por linha de comando:
 npm run admin:create -- --email admin@exemplo.com --name "Admin" --password "Senha forte 123"
 ```
 
+## Persistência no Supabase
+
+Produção usa o Supabase PostgreSQL quando `SUPABASE_DB_URL` está definido (ou quando `ORVYX_DB=supabase`). Sem essa variável, o runtime Cloudflare continua no D1 legado e o desenvolvimento local usa SQLite. O schema PostgreSQL tem 17 tabelas de dados + `_migrations`, migrações 1–5 e RLS por `auth.uid()` em todas as tabelas de usuário. A autenticação própria (PBKDF2 + sessões opacas) foi mantida por compatibilidade com os usuários existentes; a `service_role` key e a string de conexão ficam somente no servidor.
+
+```bash
+npm run db:supabase:sql                         # gera supabase/migrations/*.sql
+ORVYX_DB=supabase npm run db:migrate            # aplica migrações 1–5 no Supabase
+npm run db:export:d1 -- --source sqlite --db-path ./data/orvyx.db --out backups/export.json
+npm run db:migrate:supabase -- --input backups/export.json            # simulação
+npm run db:migrate:supabase -- --input backups/export.json --apply    # importa em banco vazio em transação única
+npm run db:backup:supabase                      # backup lógico JSON independente
+```
+
+Em 2026-12-28 o projeto Supabase conectado está com banco/serviços `UNHEALTHY` e não há `SUPABASE_DB_URL` configurado; a transição remota, a validação em ambiente de teste e a retirada do D1 permanecem bloqueadas até a conexão saudável e as credenciais de servidor serem fornecidas. Procedimentos em [docs/BACKUP.md](docs/BACKUP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/INSTALL.md](docs/INSTALL.md).
+
 ## Verificação
 
 ```bash
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
-npm test             # 79 testes em 9 arquivos (Vitest)
+npm test             # 90 testes em 11 arquivos (89 aprovados + 1 teste real do Supabase ignorado sem SUPABASE_DB_URL)
 npm run build        # build de produção do Next.js
 ```
 
@@ -79,7 +94,7 @@ memory/         memória em três camadas
 threads/        Fios de Intenção (etapas, dependências, aprovação, retomada, recuperação)
 projects/       projetos e arquivos
 providers/      Gemini, Groq, OpenRouter (opcionais) e resolução de provedor
-database/       contrato único: adaptadores SQLite e D1, migrações versionadas
+database/       contrato único: adaptadores PostgreSQL/Supabase, SQLite e D1; migrações e transferência verificável
 lib/            auth, senha, criptografia, validação, API, rate limit, auditoria, settings
 public/         ícones, manifest, service worker
 scripts/        migração, backup, admin, ícones, teste de fumaça HTTP (ver docs/BACKUP.md)
