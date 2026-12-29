@@ -130,7 +130,7 @@ export async function getConversationMessages(userId: string, conversationId: st
     `SELECT id, conversation_id, role, content, metadata, created_at FROM (
        SELECT id, conversation_id, role, content, metadata, created_at FROM messages
        WHERE conversation_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT ?
-     ) ORDER BY created_at ASC`,
+     ) AS recent ORDER BY created_at ASC`,
     [conversationId, userId, Math.min(Math.max(limit, 1), 500)],
   );
   return rows.map(mapMessage);
@@ -189,7 +189,7 @@ export async function sendMessage(userId: string, input: SendMessageInput): Prom
     `SELECT id, conversation_id, role, content, metadata, created_at FROM (
        SELECT id, conversation_id, role, content, metadata, created_at FROM messages
        WHERE conversation_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 12
-     ) ORDER BY created_at ASC`,
+     ) AS recent ORDER BY created_at ASC`,
     [conversationId, userId],
   );
   const prior = priorRows.map(mapMessage);

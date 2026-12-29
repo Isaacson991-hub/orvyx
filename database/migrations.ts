@@ -245,10 +245,18 @@ const v3: string[] = [
   `UPDATE providers SET model = 'gemini-3.5-flash-lite', updated_at = updated_at WHERE provider = 'gemini' AND model = 'gemini-2.5-flash'`,
 ];
 
+// v4: registra o tipo de falha para diferenciar erro de configuração (chave/modelo)
+// de falha temporária, e migra apenas o modelo Groq aposentado conhecido.
+const v4: string[] = [
+  `ALTER TABLE providers ADD COLUMN last_error_kind TEXT`,
+  `UPDATE providers SET model = 'openai/gpt-oss-120b', last_tested_at = NULL, last_status = NULL, last_error = NULL, last_error_kind = NULL, updated_at = updated_at WHERE provider = 'groq' AND model = 'llama-3.3-70b-versatile'`,
+];
+
 export const migrations: Migration[] = [
   { version: 1, name: "initial_schema", statements: v1 },
   { version: 2, name: "universal_intelligence_routing", statements: v2 },
   { version: 3, name: "gemini_default_model_update", statements: v3 },
+  { version: 4, name: "provider_health_and_groq_model_update", statements: v4 },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations[migrations.length - 1].version;

@@ -102,7 +102,9 @@ export function evaluateResponse(input: { task: TaskAnalysis; outcome: Execution
   const localLimitation = outcome.kind === "local" && outcome.intent === "limitation";
   const failurePhrase = !error && LOCAL_FAILURE_PHRASE.test(reply);
 
-  const minLength = task.intentKind === "deterministic_task" && task.localIntent === "math" ? 2 : 12;
+  // Respostas externas curtas e legítimas (ex.: "Olá!", "Brasília.") são válidas.
+  // O motor local continua exigindo texto mínimo porque suas respostas são determinísticas.
+  const minLength = outcome.kind === "external" ? 1 : task.intentKind === "deterministic_task" && task.localIntent === "math" ? 2 : 12;
   const sufficient = completed && reply.length >= minLength && /[\p{L}\p{N}]/u.test(reply);
   if (!sufficient && !error) issues.push("A resposta está vazia ou curta demais para ser útil.");
   if (localLimitation) issues.push("O motor local declarou limitação para esta solicitação.");

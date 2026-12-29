@@ -76,6 +76,7 @@ export function layerTone(layer: string): UiTone {
 
 export function providerStatusLabel(status: string, enabled: boolean, hasKey: boolean): string {
   if (status === "ready") return "Disponível";
+  if (status === "error") return "Erro de configuração";
   if (enabled) return "Ativo";
   if (hasKey) return "Desativado";
   return "Não configurado";
@@ -83,6 +84,7 @@ export function providerStatusLabel(status: string, enabled: boolean, hasKey: bo
 
 export function providerTone(status: string, enabled: boolean, hasKey: boolean): UiTone {
   if (status === "ready") return "green";
+  if (status === "error") return "red";
   if (enabled) return "violet";
   if (hasKey) return "amber";
   return "gray";

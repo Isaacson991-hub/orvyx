@@ -26,3 +26,13 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: Real PostgreSQL test (conditional, non-PR only)
+        if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "SUPABASE_DB_URL secret not set; skipping real PostgreSQL test."
+            exit 0
+          fi
+          npx vitest run tests/supabase.test.ts

@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   allowedDevOrigins,
+  // OpenNext 1.20.12 copies the workerd build only for packages listed here.
+  // pg-cloudflare exposes its Workers socket via the "workerd" export condition.
+  serverExternalPackages: ["pg-cloudflare"],
   async headers() {
     return [
       {

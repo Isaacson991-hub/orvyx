@@ -13,8 +13,10 @@
 
 ## Autorização e isolamento
 
-- Todas as rotas privadas chamam `requireUser()` (401 sem sessão).
+- Todas as rotas privadas chamam `requireUser()` (401 sem sessão) e o layout `app/(app)` redireciona para `/login` sem usuário; a sessão expira em 30 dias e tokens inválidos/expirados são rejeitados e removidos.
 - Toda consulta e escrita de dados inclui `user_id = ?` do usuário da sessão. Acessar recurso de outro usuário retorna `404` (não revela existência).
+- **RLS no Supabase PostgreSQL:** a migração 5 ativa Row Level Security nas 18 tabelas (17 de dados + `_migrations`). As 16 tabelas de usuário têm a política `orvyx_owner_all` (`id = auth.uid()::text` em `users`; `user_id = auth.uid()::text` nas demais) para `authenticated`, com `WITH CHECK` impedindo escrita em nome de outro usuário. O cast explícito é obrigatório porque os IDs ORVYX são `TEXT` e o `auth.uid()` real do Supabase retorna `uuid`. `anon` não tem privilégios; a migração 6 garante que `authenticated` tenha somente `SELECT, INSERT, UPDATE, DELETE` (sem TRUNCATE/REFERENCES/TRIGGER) e que `rate_limits`/`_migrations` sejam exclusivas do papel de serviço. Testado no PostgreSQL real do Supabase (transação revertida): leitura autorizada só das próprias linhas, update/delete cruzados com 0 linhas, insert cruzado e leitura `anon` bloqueados com `42501`, UUID desconhecido vê 0 linhas; o mesmo cenário é coberto em PGlite com `auth.uid()` retornando `uuid`.
+- **Autenticação e Supabase Auth:** a autenticação própria (PBKDF2 + sessões opacas) foi mantida porque os hashes existentes não são importáveis para o Supabase Auth sem reset de senha; substituí-la agora bloquearia contas. A integração futura com Supabase Auth exige plano de migração/convivência aprovado. Os usuários da autenticação própria não possuem identidade automática em `auth.users`: a RLS é defesa em profundidade e falha fechada (um JWT Supabase comum não corresponde a nenhum usuário ORVYX). O backend acessa o PostgreSQL com credencial de serviço (dono das tabelas) somente no servidor e aplica `user_id`/sessão em todas as consultas de domínio; nenhuma chave `service_role` ou `SUPABASE_DB_URL` é exposta ao frontend.
 - Ferramentas têm `allowedAgents`; o runtime também verifica a lista do agente. Ferramenta não autorizada → execução falha/403.
 - Aprovação em Fio de Intenção só pode ser dada pelo dono do fio e apenas para etapa pendente com ferramenta sensível.
 
@@ -34,7 +36,9 @@ Limites fixos persistidos em `rate_limits`, compartilhados entre instâncias. Ex
 - A chave nunca é retornada pela API, não aparece em logs e não é exportada em `GET /api/account/export`. A interface só mostra "configurada" e permite substituir ou remover.
 - Sem `ORVYX_ENCRYPTION_KEY`, salvar chave retorna `503 ENCRYPTION_UNAVAILABLE`.
 - URLs base dos provedores são fixas; tentar alterar `baseUrl` retorna 400. Mensagens de erro de provedores são sanitizadas para remover tokens, chaves `key=` e prefixos conhecidos (`AIza`, `gsk_`, `sk-or-`).
-- Variáveis de ambiente e segredos nunca são embutidos no bundle do cliente. Em produção, `ORVYX_ENCRYPTION_KEY` fica nos segredos do Freebuff Sites.
+- Variáveis de ambiente e segredos nunca são embutidos no bundle do cliente. Em produção, `ORVYX_ENCRYPTION_KEY` e `SUPABASE_DB_URL` ficam nos segredos do servidor (nunca `NEXT_PUBLIC_*`).
+- **Banco:** a conexão Supabase usa TLS com verificação de certificado e hostname contra a raiz pública Supabase Root 2021 CA (embutida em `database/supabase-ca.ts`; fingerprint SHA-256 verificada) e pool limitado; parâmetros `sslmode` da URL são removidos para não enfraquecer a verificação. Erros do driver são convertidos em códigos estáveis sem SQL, parâmetros ou credenciais. O adaptador não registra a connection string. Não existe fallback automático para SQLite/D1: em produção sem Supabase a aplicação falha fechado (`SUPABASE_DB_URL_MISSING`), e SQLite é bloqueado em produção. O modo `ORVYX_DB=d1` é explícito e temporário para a transição/exportação; será removido após o corte autorizado.
+- **Exportação temporária do D1:** `POST /api/admin/d1-export` fica oculto (404) sem `ORVYX_D1_EXPORT_TOKEN` forte (>= 24 caracteres) e exige `Authorization: Bearer <token>` comparado em tempo constante por hash SHA-256. A resposta é `no-store` e não registra dados nem token em logs. A rota, o segredo e o binding D1 devem ser removidos após a exportação e o corte autorizado.
 
 ## Auditoria
 

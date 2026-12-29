@@ -14,10 +14,10 @@ Plataforma full-stack de inteligência autônoma, **local-first**, com motor det
 - **Memória em três camadas:** curto prazo (contexto de conversa com expiração), longo prazo (preferências e fatos) e operacional (resultados de fios). Busca lexical com relevância, deduplicação e isolamento por usuário.
 - **Fios de Intenção:** objetivo → plano com etapas e dependências → execução → revisão → resultado. Operações sensíveis param em `awaiting_approval`. Há cancelamento, retomada, recuperação de execuções interrompidas e nenhuma etapa conclui sem resultado comprovado.
 - **Projetos e arquivos:** projetos com arquivos de até 300 KB, versionamento por atualização, auditoria e limites por conta.
-- **Smart Router universal:** todos os provedores conectados podem responder a qualquer categoria (programação, matemática, ciências, filosofia, escrita, documentos, pesquisa, planejamento, conversa, tecnologia e negócios). A afinidade declarada é indicador, nunca bloqueio. Estratégias: Adaptive Routing (padrão), Local First, Single Provider e somente motor local; seleção manual disponível no chat. Pontuação adaptativa com indicadores observados (começam neutros), janela de contexto, custo estimado, latência e disponibilidade; avaliação da resposta e fallback limitado a 4 tentativas.
+- **Smart Router universal:** todos os provedores conectados podem responder a qualquer categoria (programação, matemática, ciências, filosofia, escrita, documentos, pesquisa, planejamento, conversa, tecnologia e negócios). A afinidade declarada é indicador, nunca bloqueio. Estratégias: Adaptive Routing (padrão), Local First, Single Provider e somente motor local; seleção manual disponível no chat. Pontuação adaptativa com indicadores observados (começam neutros), janela de contexto, custo estimado, latência e disponibilidade; avaliação da resposta e fallback limitado a 3 tentativas, com o motor local sempre como última rede.
 - **Transparência do roteamento:** cada resposta mostra provedor/motor usado, estratégia, categoria, complexidade, motivo da seleção, tempo, tentativas e custo estimado. A página Provedores exibe métricas observadas e as últimas decisões.
 - **Chat:** histórico persistente, anexos de arquivo, respostas estruturadas, cancelamento e escolha de motor (Automático, Local First, Somente local ou provedor manual). No modo automático, tarefas determinísticas são priorizadas pelo motor local; provedores externos recebem texto livre e qualquer categoria escolhida manualmente.
-- **Provedores externos opcionais:** Google Gemini, Groq e OpenRouter com suporte a texto em qualquer categoria. Chaves são criptografadas com AES-256-GCM no servidor e nunca voltam ao navegador. Em falha ou resultado inadequado, outro provedor elegível assume e o motor local é a última rede de segurança, com aviso explícito.
+- **Provedores externos opcionais:** Google Gemini, Groq e OpenRouter com suporte a texto em qualquer categoria. Chaves são criptografadas com AES-256-GCM no servidor e nunca voltam ao navegador. Em falha ou resultado inadequado, outro provedor elegível assume e o motor local é a última rede de segurança, com aviso explícito. Um provedor com erro de configuração (chave, permissão ou modelo inválido) fica com status de erro e sai da seleção automática até novo teste bem-sucedido ou troca de chave/modelo.
 - **Contexto e privacidade:** o ContextManager é independente do provedor, limita tokens, resume turnos antigos, recupera memórias relevantes quando autorizado e redige segredos evidentes antes de enviar dados a serviços externos.
 - **Autenticação própria:** PBKDF2-SHA256 (100.000 iterações), cookie de sessão `HttpOnly`/`SameSite=Lax`/`Secure` em HTTPS, token opaco com hash SHA-256 no banco, código de recuperação de uso único, proteção de mesma origem (CSRF), rate limit persistido e auditoria sem dados sensíveis.
 - **PWA e aparência:** temas Obsidian e Ivory, acentos Violeta, Gelo e Aurora, modo de movimento reduzido, manifest, service worker e página offline.
@@ -26,7 +26,7 @@ Plataforma full-stack de inteligência autônoma, **local-first**, com motor det
 
 Next.js 16.4.6 (App Router) · React 19.3.1 · TypeScript 6.0.3 · Tailwind CSS 4.3.5 · Vitest 5.1.2 · `lucide-react` · fontes self-hosted (Manrope e JetBrains Mono) · `sharp` (ícones) · `tsx` (scripts).
 
-Persistência: SQLite local via `node:sqlite` (sem dependência nativa) e Cloudflare D1 em produção. Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
+Persistência: Supabase PostgreSQL como infraestrutura principal (adaptador `database/postgres.ts`, migrações PostgreSQL 1–6, `schemaVersion: 6` com RLS), SQLite local via `node:sqlite` apenas para desenvolvimento/testes e Cloudflare D1 acessível somente em modo explícito temporário de transição/exportação (`ORVYX_DB=d1`; sem fallback automático). Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
 
 ## Executar localmente
 
@@ -47,12 +47,27 @@ Para gerar um administrador por linha de comando:
 npm run admin:create -- --email admin@exemplo.com --name "Admin" --password "Senha forte 123"
 ```
 
+## Persistência no Supabase
+
+Produção usa o Supabase PostgreSQL quando `SUPABASE_DB_URL` está definido ou quando `ORVYX_DB=supabase`. Em produção sem Supabase, a aplicação falha fechado (`SUPABASE_DB_URL_MISSING`) e não usa SQLite nem D1 como fallback silencioso. O desenvolvimento local e os testes usam SQLite. O D1 só fica acessível com `ORVYX_DB=d1` explícito durante a transição autorizada e pela rota administrativa temporária de exportação (ver `docs/SUPABASE_SETUP.md`). O schema PostgreSQL tem 17 tabelas de dados + `_migrations`, migrações 1–6 e RLS por `auth.uid()` em todas as tabelas de usuário. A autenticação própria (PBKDF2 + sessões opacas) foi mantida por compatibilidade com os usuários existentes; a `service_role` key e a string de conexão ficam somente no servidor.
+
+```bash
+npm run db:supabase:sql                         # gera supabase/migrations/*.sql
+ORVYX_DB=supabase npm run db:migrate            # aplica migrações 1–6 no Supabase
+npm run db:export:d1 -- --source sqlite --db-path ./data/orvyx.db --out backups/export.json
+npm run db:migrate:supabase -- --input backups/export.json            # simulação
+npm run db:migrate:supabase -- --input backups/export.json --apply    # importa em banco vazio em transação única
+npm run db:backup:supabase                      # backup lógico JSON independente
+```
+
+Em 2026-12-29 a conexão real com o projeto Supabase `hakdzosootiraspbjlfo` foi validada (PostgreSQL 17.12, TLS verificado com a raiz pública Supabase Root 2021 CA, schema **6** com migrações 1–6 e RLS ativa). O schema público está aplicado e sem dados de aplicação; a importação real dos dados do D1 e o corte de produção continuam bloqueados pela ausência de credenciais Cloudflare para exportar o D1 remoto e por autorização explícita. Produção permanece no D1 (schema 4). Guia completo em [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md); procedimentos em [docs/BACKUP.md](docs/BACKUP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/INSTALL.md](docs/INSTALL.md).
+
 ## Verificação
 
 ```bash
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
-npm test             # 67 testes em 8 arquivos (Vitest)
+npm test             # 90 testes em 11 arquivos (89 aprovados + 1 teste real do Supabase ignorado sem SUPABASE_DB_URL)
 npm run build        # build de produção do Next.js
 ```
 
@@ -79,7 +94,7 @@ memory/         memória em três camadas
 threads/        Fios de Intenção (etapas, dependências, aprovação, retomada, recuperação)
 projects/       projetos e arquivos
 providers/      Gemini, Groq, OpenRouter (opcionais) e resolução de provedor
-database/       contrato único: adaptadores SQLite e D1, migrações versionadas
+database/       contrato único: adaptadores PostgreSQL/Supabase, SQLite e D1 (transição/exportação); migrações e transferência verificável
 lib/            auth, senha, criptografia, validação, API, rate limit, auditoria, settings
 public/         ícones, manifest, service worker
 scripts/        migração, backup, admin, ícones, teste de fumaça HTTP (ver docs/BACKUP.md)

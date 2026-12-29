@@ -30,6 +30,7 @@ export async function runWithFallback(input: RunWithFallbackInput): Promise<Fall
   const maxAttempts = Math.max(1, Math.min(input.maxAttempts, ordered.length));
 
   const attempts: RoutingAttempt[] = [];
+  const tried = new Set<string>();
   let lastOutcome: ExecutionOutcome | null = null;
   let lastEvaluation: EvaluationResult | null = null;
   let selected: CandidateScore = ordered[0];
@@ -38,6 +39,8 @@ export async function runWithFallback(input: RunWithFallbackInput): Promise<Fall
   for (let index = 0; index < ordered.length && attempts.length < maxAttempts; index++) {
     if (input.isAborted?.()) break;
     const candidate = ordered[index];
+    if (tried.has(candidate.provider)) continue;
+    tried.add(candidate.provider);
     const canContinue = index + 1 < ordered.length && attempts.length + 1 < maxAttempts;
     let outcome: ExecutionOutcome;
     try {
@@ -70,6 +73,7 @@ export async function runWithFallback(input: RunWithFallbackInput): Promise<Fall
         status: "failed",
         durationMs: outcome.latencyMs,
         error: outcome.error,
+        errorKind: outcome.providerErrorKind ?? outcome.errorKind ?? null,
         reason: outcome.error,
         estimatedCostUsd: outcome.estimatedCostUsd,
         tokens: outcome.totalTokens ?? null,

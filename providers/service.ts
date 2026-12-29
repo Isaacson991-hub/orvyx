@@ -3,7 +3,14 @@ import { nowIso } from "@/database/types";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { getUserSettings, PROVIDER_IDS, type ProviderId } from "@/lib/settings";
 import { badRequest, oneOf, optionalString } from "@/lib/validation";
-import { callExternalProvider, ChatTurn, ExternalReply, ProviderRequestError, testExternalProviderConnection, type ExternalProviderId } from "./external";
+import { callExternalProvider, ChatTurn, ExternalReply, ProviderRequestError, testExternalProviderConnection, type ExternalProviderId, type ProviderErrorKind } from "./external";
+
+/** Falhas que exigem ação do usuário (chave ou modelo) e não devem ser tratadas como instabilidade temporária. */
+const CONFIGURATION_ERROR_KINDS: ProviderErrorKind[] = ["auth", "permission", "not_found", "invalid_request"];
+
+export function isConfigurationErrorKind(kind: string | null | undefined): boolean {
+  return Boolean(kind && (CONFIGURATION_ERROR_KINDS as string[]).includes(kind));
+}
 
 export interface ProviderMeta {
   id: ProviderId;
@@ -30,7 +37,7 @@ export const PROVIDER_META: Record<ProviderId, ProviderMeta> = {
     name: "Google Gemini",
     tagline: "Opcional. Responde a qualquer categoria via API do Google; falhas acionam o fallback do Smart Router.",
     requiresKey: true,
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
     keyHint: "Chave criada no Google AI Studio (AIza...).",
   },
@@ -67,6 +74,7 @@ interface ProviderRow {
   last_tested_at: string | null;
   last_status: string | null;
   last_error: string | null;
+  last_error_kind: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -86,7 +94,8 @@ export interface ProviderStatus {
   lastTestedAt: string | null;
   lastStatus: string | null;
   lastError: string | null;
-  status: "ready" | "configured" | "disabled" | "not_configured";
+  lastErrorKind: string | null;
+  status: "ready" | "configured" | "disabled" | "not_configured" | "error";
 }
 
 function isExternal(provider: ProviderId): provider is ExternalProviderId {
@@ -96,7 +105,7 @@ function isExternal(provider: ProviderId): provider is ExternalProviderId {
 async function getRow(userId: string, provider: ProviderId): Promise<ProviderRow | undefined> {
   const db = await ensureMigrated();
   return db.get<ProviderRow>(
-    "SELECT id, user_id, provider, enabled, api_key_encrypted, model, base_url, last_tested_at, last_status, last_error, created_at, updated_at FROM providers WHERE user_id = ? AND provider = ?",
+    "SELECT id, user_id, provider, enabled, api_key_encrypted, model, base_url, last_tested_at, last_status, last_error, last_error_kind, created_at, updated_at FROM providers WHERE user_id = ? AND provider = ?",
     [userId, provider],
   );
 }
@@ -105,7 +114,7 @@ export async function listProviderStatuses(userId: string): Promise<{ defaultPro
   const db = await ensureMigrated();
   const settings = await getUserSettings(userId);
   const rows = await db.all<ProviderRow>(
-    "SELECT id, user_id, provider, enabled, api_key_encrypted, model, base_url, last_tested_at, last_status, last_error, created_at, updated_at FROM providers WHERE user_id = ?",
+    "SELECT id, user_id, provider, enabled, api_key_encrypted, model, base_url, last_tested_at, last_status, last_error, last_error_kind, created_at, updated_at FROM providers WHERE user_id = ?",
     [userId],
   );
   const byProvider = new Map(rows.map((row) => [row.provider, row]));
@@ -119,7 +128,8 @@ export async function listProviderStatuses(userId: string): Promise<{ defaultPro
         requiresKey: false,
         keyHint: "",
         enabled: true,
-        available: settings.defaultProvider === "auto" || settings.defaultProvider === "local",
+        // O motor local está sempre disponível, independente do provedor padrão.
+        available: true,
         hasKey: false,
         model: meta.defaultModel,
         baseUrl: "",
@@ -127,12 +137,17 @@ export async function listProviderStatuses(userId: string): Promise<{ defaultPro
         lastTestedAt: null,
         lastStatus: "ready",
         lastError: null,
+        lastErrorKind: null,
         status: "ready",
       };
     }
     const row = byProvider.get(id);
     const hasKey = Boolean(row?.api_key_encrypted);
     const enabled = Boolean(row?.enabled) && hasKey;
+    const lastErrorKind = row?.last_error_kind ?? null;
+    // Falha de configuração recente (chave/modelo) bloqueia a seleção automática até
+    // novo teste bem-sucedido ou troca de chave/modelo. Falhas temporárias não bloqueiam.
+    const configurationBroken = enabled && row?.last_status === "error" && isConfigurationErrorKind(lastErrorKind);
     return {
       id,
       name: meta.name,
@@ -140,7 +155,7 @@ export async function listProviderStatuses(userId: string): Promise<{ defaultPro
       requiresKey: true,
       keyHint: meta.keyHint,
       enabled: Boolean(row?.enabled),
-      available: enabled,
+      available: enabled && !configurationBroken,
       hasKey,
       model: row?.model || meta.defaultModel,
       baseUrl: row?.base_url || meta.defaultBaseUrl,
@@ -148,7 +163,8 @@ export async function listProviderStatuses(userId: string): Promise<{ defaultPro
       lastTestedAt: row?.last_tested_at ?? null,
       lastStatus: row?.last_status ?? null,
       lastError: row?.last_error ?? null,
-      status: enabled ? (row?.last_status === "ok" ? "configured" : "configured") : hasKey ? "disabled" : "not_configured",
+      lastErrorKind,
+      status: enabled ? (configurationBroken ? "error" : "configured") : hasKey ? "disabled" : "not_configured",
     };
   });
   return { defaultProvider: settings.defaultProvider, providers };
@@ -185,6 +201,8 @@ export async function updateProvider(userId: string, providerId: ProviderId, inp
   const model = modelInput || meta.defaultModel;
   const enabled = input.enabled !== undefined ? Boolean(input.enabled) : Boolean(existing?.enabled);
   if (enabled && !encrypted) throw badRequest("Informe uma chave de API antes de ativar este provedor.");
+  // Valida antes de gravar: uma requisição inválida não pode alterar o provedor parcialmente.
+  if (input.isDefault === true && (!enabled || !encrypted)) throw badRequest("Ative o provedor e configure uma chave antes de torná-lo padrão.");
   if (input.baseUrl !== undefined && input.baseUrl !== meta.defaultBaseUrl) {
     throw badRequest("A URL base é fixa por segurança. Use o endpoint oficial do provedor.");
   }
@@ -192,8 +210,8 @@ export async function updateProvider(userId: string, providerId: ProviderId, inp
   const now = nowIso();
   const resetTest = keyChanged || model !== (existing?.model ?? meta.defaultModel);
   await db.run(
-    `INSERT INTO providers (id, user_id, provider, enabled, api_key_encrypted, model, base_url, last_tested_at, last_status, last_error, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)
+    `INSERT INTO providers (id, user_id, provider, enabled, api_key_encrypted, model, base_url, last_tested_at, last_status, last_error, last_error_kind, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?)
      ON CONFLICT(user_id, provider) DO UPDATE SET
        enabled = excluded.enabled,
        api_key_encrypted = excluded.api_key_encrypted,
@@ -202,8 +220,9 @@ export async function updateProvider(userId: string, providerId: ProviderId, inp
        last_tested_at = CASE WHEN ? = 1 THEN NULL ELSE providers.last_tested_at END,
        last_status = CASE WHEN ? = 1 THEN NULL ELSE providers.last_status END,
        last_error = CASE WHEN ? = 1 THEN NULL ELSE providers.last_error END,
+       last_error_kind = CASE WHEN ? = 1 THEN NULL ELSE providers.last_error_kind END,
        updated_at = excluded.updated_at`,
-    [crypto.randomUUID(), userId, providerId, enabled && Boolean(encrypted), encrypted, model, meta.defaultBaseUrl, now, now, resetTest ? 1 : 0, resetTest ? 1 : 0, resetTest ? 1 : 0],
+    [crypto.randomUUID(), userId, providerId, enabled && Boolean(encrypted), encrypted, model, meta.defaultBaseUrl, now, now, resetTest ? 1 : 0, resetTest ? 1 : 0, resetTest ? 1 : 0, resetTest ? 1 : 0],
   );
 
   if (!enabled) {
@@ -211,7 +230,6 @@ export async function updateProvider(userId: string, providerId: ProviderId, inp
     await db.run("UPDATE user_settings SET default_provider = 'auto', updated_at = ? WHERE user_id = ? AND default_provider = ?", [now, userId, providerId]);
   }
   if (input.isDefault === true) {
-    if (!enabled || !encrypted) throw badRequest("Ative o provedor e configure uma chave antes de torná-lo padrão.");
     await db.run("UPDATE user_settings SET default_provider = ?, updated_at = ? WHERE user_id = ?", [providerId, now, userId]);
   } else if (input.isDefault === false) {
     await db.run("UPDATE user_settings SET default_provider = 'auto', updated_at = ? WHERE user_id = ? AND default_provider = ?", [now, userId, providerId]);
@@ -219,12 +237,11 @@ export async function updateProvider(userId: string, providerId: ProviderId, inp
   return getProviderStatus(userId, providerId);
 }
 
-export async function testProvider(userId: string, providerId: ProviderId): Promise<{ ok: boolean; message: string; latencyMs: number; model: string }> {
+export async function testProvider(userId: string, providerId: ProviderId): Promise<{ ok: boolean; message: string; latencyMs: number; model: string; errorKind?: ProviderErrorKind }> {
   const meta = PROVIDER_META[providerId];
   if (providerId === "local") {
     return { ok: true, message: "Motor local disponível: ferramentas determinísticas e nove agentes operacionais.", latencyMs: 0, model: meta.defaultModel };
   }
-  const db = await ensureMigrated();
   const row = await getRow(userId, providerId);
   if (!row?.api_key_encrypted) throw badRequest("Configure uma chave de API antes de testar este provedor.");
   let apiKey: string;
@@ -236,16 +253,34 @@ export async function testProvider(userId: string, providerId: ProviderId): Prom
   const model = row.model || meta.defaultModel;
   const baseUrl = meta.defaultBaseUrl;
   const result = await testExternalProviderConnection(providerId, { apiKey, model, baseUrl });
+  await updateProviderHealth(userId, providerId, {
+    ok: result.ok,
+    error: result.ok ? null : result.message.slice(0, 500),
+    errorKind: result.ok ? null : result.errorKind ?? null,
+  });
+  return { ok: result.ok, message: result.message, latencyMs: result.latencyMs, model, errorKind: result.errorKind };
+}
+
+/** Persiste a saúde observada do provedor (teste manual ou execução real do chat). */
+export async function updateProviderHealth(
+  userId: string,
+  providerId: ExternalProviderId,
+  input: { ok: boolean; error?: string | null; errorKind?: string | null },
+): Promise<void> {
+  const db = await ensureMigrated();
   const now = nowIso();
-  await db.run("UPDATE providers SET last_tested_at = ?, last_status = ?, last_error = ?, updated_at = ? WHERE user_id = ? AND provider = ?", [
-    now,
-    result.ok ? "ok" : "error",
-    result.ok ? null : result.message.slice(0, 500),
-    now,
-    userId,
-    providerId,
-  ]);
-  return { ok: result.ok, message: result.message, latencyMs: result.latencyMs, model };
+  await db.run(
+    "UPDATE providers SET last_tested_at = ?, last_status = ?, last_error = ?, last_error_kind = ?, updated_at = ? WHERE user_id = ? AND provider = ?",
+    [
+      now,
+      input.ok ? "ok" : "error",
+      input.ok ? null : (input.error ?? "Falha ao chamar o provedor.").slice(0, 500),
+      input.ok ? null : (input.errorKind ?? null),
+      now,
+      userId,
+      providerId,
+    ],
+  );
 }
 
 export interface ResolvedProvider {
@@ -260,8 +295,10 @@ export async function resolveProvider(userId: string, requested?: string | null)
   if (choice) {
     if (choice === "local") return { requested: choice, provider: "local", reason: "Seleção explícita do motor local." };
     const row = await getRow(userId, choice);
-    if (row?.enabled && row.api_key_encrypted) return { requested: choice, provider: choice, reason: "Provedor selecionado e configurado." };
-    return { requested: choice, provider: "local", reason: `O provedor ${PROVIDER_META[choice].name} não está ativo. Usando o motor local.` };
+    if (row?.enabled && row.api_key_encrypted && !(row.last_status === "error" && isConfigurationErrorKind(row.last_error_kind))) {
+      return { requested: choice, provider: choice, reason: "Provedor selecionado e configurado." };
+    }
+    return { requested: choice, provider: "local", reason: `O provedor ${PROVIDER_META[choice].name} não está disponível. Usando o motor local.` };
   }
   const settings = await getUserSettings(userId);
   if (settings.defaultProvider === "local" || settings.defaultProvider === "auto") {
@@ -270,10 +307,10 @@ export async function resolveProvider(userId: string, requested?: string | null)
   const preferred = settings.defaultProvider as ProviderId;
   if (isExternal(preferred)) {
     const row = await getRow(userId, preferred);
-    if (row?.enabled && row.api_key_encrypted) {
+    if (row?.enabled && row.api_key_encrypted && !(row.last_status === "error" && isConfigurationErrorKind(row.last_error_kind))) {
       return { requested: requested ?? "auto", provider: preferred, reason: "Provedor padrão das configurações." };
     }
-    return { requested: requested ?? "auto", provider: "local", reason: `O provedor padrão ${PROVIDER_META[preferred].name} não está ativo. Usando o motor local.` };
+    return { requested: requested ?? "auto", provider: "local", reason: `O provedor padrão ${PROVIDER_META[preferred].name} não está disponível. Usando o motor local.` };
   }
   return { requested: requested ?? "auto", provider: "local", reason: "Motor local." };
 }

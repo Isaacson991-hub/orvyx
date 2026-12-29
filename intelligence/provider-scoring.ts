@@ -74,6 +74,22 @@ function pct(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
+/** Falhas temporárias deixam de penalizar o provedor depois desta janela. */
+const RECOVERY_MS = 10 * 60_000;
+
+/**
+ * Aproxima um indicador observado do neutro (0.5) conforme a última evidência
+ * envelhece. Assim uma falha temporária não reduz a pontuação para sempre.
+ */
+function recentBlend(metric: ProviderMetricSnapshot, raw: number, neutral: number, nowMs: number): number {
+  const stamp = metric.last_failure_at || metric.last_success_at || metric.updated_at;
+  const parsed = stamp ? Date.parse(stamp) : NaN;
+  if (!Number.isFinite(parsed)) return raw;
+  const age = Math.max(0, nowMs - parsed);
+  const recency = clamp01(1 - age / RECOVERY_MS);
+  return neutral + (raw - neutral) * recency;
+}
+
 function compatibilityFor(descriptor: ProviderDescriptor, task: TaskAnalysis): { compatibility: number; technicalFit: boolean; contextScore: number } {
   const caps = descriptor.capabilities;
   if (caps.kind === "local") {
@@ -140,9 +156,12 @@ export function scoreCandidates(input: ScoreCandidatesInput): CandidateScore[] {
 
     const { compatibility, technicalFit, contextScore } = compatibilityFor(descriptor, task);
 
-    const taskSuccessRate = taskObserved ? taskObserved.successes / taskObserved.attempts : 0.5;
-    const reliability = overallForFit ? overallForFit.successes / overallForFit.attempts : 0.5;
-    const quality = taskObserved ? clamp01(taskObserved.quality_sum / taskObserved.attempts) : 0.5;
+    const rawTaskSuccess = taskObserved ? taskObserved.successes / taskObserved.attempts : 0.5;
+    const rawReliability = overallForFit ? overallForFit.successes / overallForFit.attempts : 0.5;
+    const rawQuality = taskObserved ? clamp01(taskObserved.quality_sum / taskObserved.attempts) : 0.5;
+    const taskSuccessRate = taskObserved ? recentBlend(taskObserved, rawTaskSuccess, 0.5, nowMs) : 0.5;
+    const reliability = overallForFit ? recentBlend(overallForFit, rawReliability, 0.5, nowMs) : 0.5;
+    const quality = taskObserved ? recentBlend(taskObserved, rawQuality, 0.5, nowMs) : 0.5;
     const taskPerformance = taskObserved ? clamp01(0.5 * taskSuccessRate + 0.5 * quality) : 0.5;
 
     const avgLatencyMs = taskObserved ? taskObserved.latency_sum_ms / taskObserved.attempts : null;
@@ -152,7 +171,8 @@ export function scoreCandidates(input: ScoreCandidatesInput): CandidateScore[] {
     const observedCost =
       taskObserved && taskObserved.attempts > 0 && taskObserved.tokens_sum > 0 ? taskObserved.cost_sum_usd / taskObserved.attempts : null;
     const estimatedCostUsd = observedCost !== null ? observedCost : estimatedFromTable;
-    const cost = estimatedCostUsd === null ? 0.5 : clamp01(1 / (1 + estimatedCostUsd * 500));
+    // Custo conhecido e baixo deve superar o neutro (0.5) de custo desconhecido.
+    const cost = estimatedCostUsd === null ? 0.5 : clamp01(1 / (1 + estimatedCostUsd * 50));
 
     const available = descriptor.available;
     const coolingDown = caps.kind === "external" && isCoolingDown(overallObserved ?? undefined, nowMs);

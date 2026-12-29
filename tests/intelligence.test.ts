@@ -298,29 +298,29 @@ describe("Inteligência Universal & Smart Routing Engine", () => {
 
   it("11. alternância entre provedores: métricas observadas mudam a escolha nas chamadas seguintes", async () => {
     const user = await makeConfiguredUser([{ id: "gemini" }, { id: "groq" }]);
-    let groqCount = 0;
+    let geminiCount = 0;
     const fetchMock = installFetch((url) => {
-      if (url.includes("api.groq.com")) {
-        groqCount++;
-        if (groqCount === 1) return okGroq("Primeira resposta do Groq com conteúdo educado e claro sobre o tema solicitado.");
+      if (url.includes("generativelanguage.googleapis.com")) {
+        geminiCount++;
+        if (geminiCount === 1) return okGemini("Primeira resposta do Gemini com conteúdo educado e claro sobre o tema solicitado.");
         return Promise.reject(new Error("network down"));
       }
-      return okGemini("Resposta do Gemini com conteúdo educado, claro e suficiente sobre o tema solicitado.");
+      return okGroq("Resposta do Groq com conteúdo educado, claro e suficiente sobre o tema solicitado.");
     });
     const prompt = "Escreva uma explicação detalhada sobre o tema proposto para um público iniciante.";
     const first = await processWithEngine({ userId: user.id, message: prompt });
-    expect(first.provider).toBe("groq");
+    expect(first.provider).toBe("gemini");
     const second = await processWithEngine({ userId: user.id, message: prompt });
-    expect(second.provider).toBe("gemini");
-    expect(second.fallbackFrom).toBe("groq");
-    const groqMetric = (await listProviderMetrics(user.id, "groq")).find((m) => m.category === "*");
-    expect(groqMetric).toMatchObject({ attempts: 2, successes: 1, failures: 1 });
+    expect(second.provider).toBe("groq");
+    expect(second.fallbackFrom).toBe("gemini");
     const geminiMetric = (await listProviderMetrics(user.id, "gemini")).find((m) => m.category === "*");
-    expect(geminiMetric).toMatchObject({ attempts: 1, successes: 1, failures: 0 });
+    expect(geminiMetric).toMatchObject({ attempts: 2, successes: 1, failures: 1 });
+    const groqMetric = (await listProviderMetrics(user.id, "groq")).find((m) => m.category === "*");
+    expect(groqMetric).toMatchObject({ attempts: 1, successes: 1, failures: 0 });
     const third = await processWithEngine({ userId: user.id, message: prompt });
-    expect(third.provider).toBe("gemini");
+    expect(third.provider).toBe("groq");
     expect(third.routing?.attemptsCount).toBe(1);
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("api.groq.com")).length).toBe(2);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("generativelanguage.googleapis.com")).length).toBe(2);
   });
 
   it("12. seleção manual: motor local nunca chama provedor externo; provedor externo responde a qualquer categoria", async () => {
@@ -437,9 +437,12 @@ describe("Inteligência Universal & Smart Routing Engine", () => {
     const out = await processWithEngine({ userId: user.id, message: "Escreva um texto criativo sobre viagens no tempo e explique as ideias." });
     expect(out.provider).toBe("local");
     expect(out.intent).toBe("limitation");
-    expect(out.routing?.attemptsCount).toBeLessThanOrEqual(4);
-    expect(out.routing?.attempts.map((a) => a.provider).sort()).toEqual(["gemini", "groq", "local", "openrouter"]);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(out.routing?.attemptsCount).toBeLessThanOrEqual(3);
+    // No máximo dois provedores externos por solicitação, e o motor local sempre por último.
+    expect(out.routing?.attempts).toHaveLength(3);
+    expect(out.routing?.attempts[2]?.provider).toBe("local");
+    expect(out.routing?.attempts.map((a) => a.provider)).not.toContain(undefined);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(out.routing?.status).toBe("completed_with_limitations");
     expect(out.reply).toContain("[Fallback local]");
     expect(out.notice).toContain("falhou");

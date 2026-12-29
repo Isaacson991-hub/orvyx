@@ -176,6 +176,7 @@ export interface RoutingAttempt {
   durationMs: number;
   quality?: number;
   error?: string | null;
+  errorKind?: string | null;
   reason?: string | null;
   estimatedCostUsd?: number | null;
   tokens?: number | null;

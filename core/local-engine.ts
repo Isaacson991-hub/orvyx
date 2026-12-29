@@ -402,12 +402,26 @@ export async function processLocalRequest(req: EngineRequest): Promise<EngineRes
   if (code) {
     const out = await delegate("critico", "Executar análise estática do código fornecido e apontar riscos.", { toolId: "code.static_analysis", input: { code: code.code, ...(code.language ? { language: code.language } : {}) } }, "Revisão de código");
     if (out.result.status !== "completed") return finalize("code", `Não consegui analisar o código: ${out.result.error ?? out.result.summary}`);
-    const data = out.result.data as { findings?: { severity: string; line: number; message: string }[]; verdict?: string; limits?: string[] };
-    const findings = data.findings ?? [];
+    // O agente CRÍTICO envolve o resultado da ferramenta em { analysis, review }.
+    // Desembrulha para que a resposta e a interface leiam findings/verdict/language reais.
+    const raw = out.result.data as {
+      analysis?: { findings?: { severity: string; line: number; message: string }[]; verdict?: string; limits?: string[]; [key: string]: unknown };
+      review?: string;
+      _tool?: unknown;
+    };
+    const analysis = raw.analysis ?? (raw as { findings?: { severity: string; line: number; message: string }[]; [key: string]: unknown });
+    const findings = analysis.findings ?? [];
     const top = findings.slice(0, 6).map((f) => `• Linha ${f.line} [${f.severity}]: ${f.message}`);
     const body = findings.length ? `${top.join("\n")}${findings.length > 6 ? `\n• … e mais ${findings.length - 6} achado(s).` : ""}` : "Nenhum sinal de risco foi encontrado pelas regras estáticas.";
     return finalize("code", `${out.result.summary}\n\n${body}\n\nA revisão é estática e heurística; não executa o código nem substitui testes.`, {
-      structured: { kind: "code", data: out.result.data },
+      structured: {
+        kind: "code",
+        data: {
+          ...analysis,
+          ...(raw.review ? { review: raw.review } : {}),
+          ...(raw._tool ? { _tool: raw._tool } : {}),
+        },
+      },
       limitations: out.result.limitations,
     });
   }

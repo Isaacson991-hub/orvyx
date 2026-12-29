@@ -15,6 +15,48 @@ export function errorResponse(error: unknown): NextResponse {
     );
   }
   const message = error instanceof Error ? error.message : "Erro inesperado.";
+  if (message === "DATABASE_UNAVAILABLE" || message === "DATABASE_ERROR" || message === "DATABASE_PERMISSION") {
+    console.error("[orvyx:api:db]", message);
+    return NextResponse.json(
+      { ok: false, error: { code: "DATABASE_UNAVAILABLE", message: "Banco de dados indisponível. Tente novamente." } },
+      { status: 503, headers: NO_STORE },
+    );
+  }
+  if (
+    message === "SUPABASE_DB_URL_MISSING" ||
+    message === "DATABASE_CONFIG_INVALID" ||
+    message === "D1_UNAVAILABLE" ||
+    message === "SQLITE_DISABLED_IN_PRODUCTION" ||
+    message === "DATABASE_MODE_INVALID"
+  ) {
+    console.error("[orvyx:api:db]", message);
+    return NextResponse.json(
+      { ok: false, error: { code: "DATABASE_NOT_CONFIGURED", message: "Banco de dados não configurado no servidor." } },
+      { status: 503, headers: NO_STORE },
+    );
+  }
+  if (message === "DATABASE_READ_ONLY") {
+    console.error("[orvyx:api:db]", message);
+    return NextResponse.json(
+      {
+        ok: false,
+        error: { code: "DATABASE_READ_ONLY", message: "Banco em modo somente leitura durante a exportação." },
+      },
+      { status: 503, headers: NO_STORE },
+    );
+  }
+  if (message === "DATABASE_CONFLICT") {
+    return NextResponse.json(
+      { ok: false, error: { code: "CONFLICT", message: "Já existe um registro com estes dados." } },
+      { status: 409, headers: NO_STORE },
+    );
+  }
+  if (message === "DATABASE_FOREIGN_KEY" || message === "DATABASE_CONSTRAINT" || message === "DATABASE_NOT_NULL") {
+    return NextResponse.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: "Dados inválidos para esta operação." } },
+      { status: 400, headers: NO_STORE },
+    );
+  }
   if (message === "ENCRYPTION_KEY_MISSING") {
     return NextResponse.json(
       {

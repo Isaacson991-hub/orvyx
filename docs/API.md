@@ -44,7 +44,8 @@ Códigos HTTP e códigos de erro: `400 BAD_REQUEST`/`VALIDATION_ERROR`, `401 UNA
 | `PUT /api/settings` | Atualiza `name`, `bio`, `theme` (`obsidian`/`ivory`), `accent` (`violet`/`ice`/`aurora`), `reducedMotion`, `defaultProvider` (`auto`/`local`/`gemini`/`groq`/`openrouter`), `routingStrategy` (`adaptive`/`local_first`/`single`), `memoryEnabled`. |
 | `GET /api/account/export` | Download JSON com os dados do usuário, sem hashes de senha, código de recuperação ou chaves de provedores. |
 | `DELETE /api/account` | `{ password }`. Exclui a conta e os dados associados. |
-| `GET /api/health` | Público. Estado da aplicação, banco (`SQLite local`/`Cloudflare D1`), motor local e versão do schema. |
+| `GET /api/health` | Público. Estado da aplicação, banco (`Supabase PostgreSQL`/`Cloudflare D1`/`SQLite local`), motor local e versão do schema (6 no Supabase; 4 em D1/SQLite). Em falha de banco retorna 503 `UNHEALTHY` sem detalhes internos. |
+| `POST /api/admin/d1-export` | **Temporária, administrativa e não pública.** Exporta os dados do D1 em JSON verificável no runtime autorizado. Responde 404 se `ORVYX_D1_EXPORT_TOKEN` não estiver configurado; exige `Authorization: Bearer <token>` (401 se inválido). Remover após a migração autorizada. |
 | `GET /api/dashboard` | Estatísticas reais e atividade recente do workspace. |
 
 ## Chat e conversas
@@ -58,7 +59,7 @@ Códigos HTTP e códigos de erro: `400 BAD_REQUEST`/`VALIDATION_ERROR`, `401 UNA
 | `DELETE /api/conversations/[id]` | Exclui a conversa e mensagens. |
 | `POST /api/chat` | `{ conversationId?, message, provider? }`. Cria a conversa se necessário; retorna `{ conversation, userMessage, assistantMessage, result }`. `result` inclui `provider`, `model`, `intent`, `reply`, `structured`, `agents`, `toolsUsed`, `threadId`, `limitations`, `notice`, `fallbackFrom`, `totalTokens` e `routing`. |
 
-`provider` aceita `auto` (padrão, roteamento adaptativo), `local_first`, `local`, `gemini`, `groq`, `openrouter`. Todos os provedores podem receber qualquer categoria; a seleção manual encaminha a solicitação ao provedor escolhido. No modo automático, tarefas determinísticas são priorizadas pelo motor local. Em falha ou resultado inadequado, outro provedor elegível assume e o motor local é a última rede de segurança (máximo de 4 tentativas).
+`provider` aceita `auto` (padrão, roteamento adaptativo), `local_first`, `local`, `gemini`, `groq`, `openrouter`. Todos os provedores podem receber qualquer categoria; a seleção manual encaminha a solicitação ao provedor escolhido. No modo automático, tarefas determinísticas são priorizadas pelo motor local. Em falha ou resultado inadequado, outro provedor elegível assume e o motor local é a última rede de segurança (máximo de 3 tentativas, com até 2 provedores externos e o motor local por último).
 
 `routing` contém `strategy` (`adaptive`/`local_first`/`single`), `requested`, `selectedProvider`, `selectedName`, `engine`, `reason`, `status` (`completed`/`completed_with_fallback`/`completed_with_limitations`/`failed`), `durationMs`, `attempts` (provedor, modelo, estado, duração, qualidade, erro/motivo, custo, tokens), `attemptsCount`, `estimatedCostUsd`, `category`, `categoryLabel`, `complexity`, `taskIntent`, `requiredCapabilities`, `requestedFormat`, `evaluation` (`ok`, `score`, `issues`), `candidates` (pontuação e motivo), `context` (`historyTurns`, `memoryItems`, `estimatedTokens`, `redactions`, `truncatedHistory`) e `decisionId`.
 
@@ -115,11 +116,11 @@ Formatos de plano reconhecidos: CSV (3 etapas), código (3), documento (3), pesq
 
 | Método e rota | Descrição |
 |---|---|
-| `GET /api/providers` | `{ defaultProvider, providers }` sem nenhuma chave. Status: `ready` (local), `configured`, `disabled`, `not_configured`. |
+| `GET /api/providers` | `{ defaultProvider, providers }` sem nenhuma chave. Status: `ready` (local), `configured`, `error` (erro de configuração, indisponível para seleção automática), `disabled`, `not_configured`. |
 | `PUT /api/providers/[id]` | `{ apiKey?, model?, enabled?, clearKey?, isDefault? }`. `id` ∈ `gemini`, `groq`, `openrouter`; `local` não é configurável. Chave tem 8–500 caracteres. `baseUrl` é fixa. |
-| `POST /api/providers/[id]/test` | Testa a conexão usando a chave salva e registra `last_status`/`last_error` sanitizados. |
+| `POST /api/providers/[id]/test` | Testa a conexão usando a chave salva e registra `last_status`/`last_error`/`last_error_kind` sanitizados. Usa orçamento mínimo de 256 tokens para cobrir raciocínio interno de modelos como `openai/gpt-oss-120b`. |
 
-Regras: ativar exige chave; `isDefault: true` exige provedor ativo com chave; desativar um provedor que era padrão restaura `auto`; remover a chave (`clearKey: true`) exige provedor desativado.
+Regras: ativar exige chave; `isDefault: true` exige provedor ativo com chave e é validado antes de qualquer gravação; desativar um provedor que era padrão restaura `auto`; remover a chave (`clearKey: true`) exige provedor desativado.
 
 ## Roteamento
 

@@ -43,6 +43,8 @@ describe("migração 2 — universal_intelligence_routing", () => {
     old.prepare("INSERT INTO conversations (id, user_id, title, provider, created_at, updated_at) VALUES ('c1', 'u1', 'Conversa antiga', 'gemini', ?, ?)").run(now, now);
     old.prepare("INSERT INTO messages (id, conversation_id, user_id, role, content, metadata, created_at) VALUES ('m1', 'c1', 'u1', 'user', 'pergunta antiga', '{}', ?)").run(now);
     old.prepare("INSERT INTO providers (id, user_id, provider, enabled, api_key_encrypted, model, base_url, created_at, updated_at) VALUES ('p1', 'u1', 'gemini', 1, 'v1.old.payload', 'gemini-2.5-flash', 'https://example.invalid', ?, ?)").run(now, now);
+    old.prepare("INSERT INTO providers (id, user_id, provider, enabled, api_key_encrypted, model, base_url, created_at, updated_at) VALUES ('p2', 'u1', 'groq', 1, 'v1.old.groq', 'llama-3.3-70b-versatile', 'https://example.invalid', ?, ?)").run(now, now);
+    old.prepare("INSERT INTO providers (id, user_id, provider, enabled, api_key_encrypted, model, base_url, created_at, updated_at) VALUES ('p3', 'u1', 'openrouter', 1, 'v1.old.or', 'custom/modelo-valido', 'https://example.invalid', ?, ?)").run(now, now);
     old.prepare("INSERT INTO memories (id, user_id, layer, content, created_at, updated_at) VALUES ('mem1', 'u1', 'long_term', 'memória antiga', ?, ?)").run(now, now);
     old.close();
 
@@ -53,7 +55,7 @@ describe("migração 2 — universal_intelligence_routing", () => {
     expect(db.kind).toBe("sqlite");
 
     const versions = await db.all<{ version: number }>("SELECT version FROM _migrations ORDER BY version");
-    expect(versions.map((row) => row.version)).toEqual([1, 2]);
+    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4]);
 
     const settings = await db.get<Record<string, unknown>>("SELECT * FROM user_settings WHERE user_id = 'u1'");
     expect(settings).toMatchObject({
@@ -70,6 +72,13 @@ describe("migração 2 — universal_intelligence_routing", () => {
     expect(await db.get<{ title: string }>("SELECT title FROM conversations WHERE id = 'c1'")).toMatchObject({ title: "Conversa antiga" });
     expect(await db.get<{ content: string }>("SELECT content FROM messages WHERE id = 'm1'")).toMatchObject({ content: "pergunta antiga" });
     expect(await db.get<{ api_key_encrypted: string }>("SELECT api_key_encrypted FROM providers WHERE id = 'p1'")).toMatchObject({ api_key_encrypted: "v1.old.payload" });
+    // Migração 3: Gemini antigo vira o padrão atual; migração 4: Groq aposentado vira o modelo válido.
+    expect(await db.get<{ model: string }>("SELECT model FROM providers WHERE id = 'p1'")).toMatchObject({ model: "gemini-3.5-flash-lite" });
+    expect(await db.get<{ model: string }>("SELECT model FROM providers WHERE id = 'p2'")).toMatchObject({ model: "openai/gpt-oss-120b" });
+    // Modelo personalizado válido de outro provedor é preservado.
+    expect(await db.get<{ model: string }>("SELECT model FROM providers WHERE id = 'p3'")).toMatchObject({ model: "custom/modelo-valido" });
+    // Nova coluna de tipo de erro existe e começa vazia.
+    expect(await db.get<{ last_error_kind: string | null }>("SELECT last_error_kind FROM providers WHERE id = 'p2'")).toMatchObject({ last_error_kind: null });
     expect(await db.get<{ content: string }>("SELECT content FROM memories WHERE id = 'mem1'")).toMatchObject({ content: "memória antiga" });
 
     // Novas tabelas aceitam escrita e mantêm isolamento por usuário.
