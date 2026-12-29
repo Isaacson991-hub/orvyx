@@ -2,29 +2,29 @@
 
 ## Última tarefa concluída
 
-Estabilização e integração Supabase real (2026-12-29): conexão PostgreSQL real validada no projeto `hakdzosootiraspbjlfo` (PostgreSQL 17.12, TLS verificado com Supabase Root 2021 CA, consultas ~7–8 ms); adaptador e script de migração corrigidos para TLS; políticas RLS corrigidas para `auth.uid()::text`; migração 6 adicionada para privilégios mínimos; `close()` aguarda `pool.end()`; seleção de motor falha claramente sem fallback silencioso. Migrações 1–6 aplicadas no Supabase (schema **6**, 18 tabelas, 17 FKs, 39 índices, RLS em 18 tabelas, 16 políticas, `authenticated` só DML, `anon` sem privilégios), schema público sem dados. Testes reais aprovados: RLS, fluxo de domínio completo com limpeza, persistência entre pools, transferência/checksums/FKs/rollback em schemas temporários, dry-run e `--verify-only`. Suíte: **11 arquivos / 91 testes aprovados** com `SUPABASE_DB_URL` (90 + 1 ignorado sem a variável); `typecheck`, `lint` (0 avisos) e `build` aprovados. Produção e D1 intactos.
+Preparação segura da exportação D1 de produção sem Cloudflare (2026-12-29): compatibilidade PR #1 × D1 schema 4 confirmada; exportador agora lê 17 tabelas + `_migrations` em um único batch D1 (snapshot consistente) e recusa tabelas ausentes/desconhecidas; modo `ORVYX_DB_READ_ONLY=1` bloqueia gravações durante a janela de exportação; segredo `ORVYX_D1_EXPORT_TOKEN` (64 hex, valor só em `.secrets/orvyx-d1-export-token`, modo 600, ignorado) configurado em produção sem deploy; artefato de rollback de 26/12 preservado em `backups/rollback-production-20261226/freebuff-sites-build/manifest.json` com `SHA256SUMS.txt`. Testes: 12 arquivos / 96 testes; typecheck, lint e build aprovados. Procedimento completo em `docs/SUPABASE_SETUP.md` §12. Produção, D1, Supabase e `main` intactos; nenhum deploy, merge ou remoção de D1.
 
-## Próxima ação concreta
+## Próxima ação concreta (somente com autorização explícita)
 
-1. **Exportar o D1 remoto (bloqueio atual):** preferir a rota temporária já implementada `POST /api/admin/d1-export` no runtime do Freebuff: definir `ORVYX_D1_EXPORT_TOKEN` forte e `ORVYX_DB=d1` (modo explícito de transição) no deployment de exportação, publicar somente com autorização, chamar a rota com `Authorization: Bearer <token>`, salvar `backups/orvyx-d1-export.json` e conferir o SHA-256. Alternativas: `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_D1_DATABASE_ID` com `npm run db:export:d1 -- --source d1` ou export pelo suporte do Freebuff Sites. Remover rota, token e binding D1 depois da migração.
-2. **Importar e validar:** `npm run db:migrate:supabase -- --input backups/d1-export.json` (simulação), `--apply` em destino vazio e `--verify-only`; conferir contagens, checksums SHA-256, FKs e titularidade. Fazer backup lógico pós-importação.
-3. **Validar a aplicação contra o banco importado** (testes, RLS, smoke com limpeza) antes de qualquer corte.
-4. **Produção (somente com autorização explícita):** publicar com `SUPABASE_DB_URL`/`ORVYX_DB=supabase`, confirmar `/api/health` (`Supabase PostgreSQL`, schema 6) e smoke; manter o D1 intacto como rollback. Só desativar o D1 depois da confirmação e de nova autorização.
-5. **GitHub:** sincronizar esta sessão na branch `sync/validated-workspace-2026-12-26` (PR #1) por commits aditivos e aguardar autorização para merge; `main` permanece em `b89955c`.
+1. **Deploy temporário de produção** com `ORVYX_DB=d1`, `ORVYX_DB_READ_ONLY=1` e `ORVYX_D1_EXPORT_TOKEN` (já configurado): `sites_setup prepare_next`, definir os dois segredos, `sites deploy` com novo `requestId`. Conferir `/api/health` = D1 schema 4 e escrita bloqueada (503 `DATABASE_READ_ONLY`).
+2. **Exportar:** `POST /api/admin/d1-export` com `Authorization: Bearer <token>` (ler token de `.secrets/orvyx-d1-export-token`, nunca imprimir); salvar `backups/orvyx-d1-export.json`; gerar `sha256sum`; validar JSON, contagens, checksums e FKs/titularidade com `npm run db:migrate:supabase -- --input backups/orvyx-d1-export.json` (simulação).
+3. **Importar e validar:** `--apply` no schema `public` vazio; `--verify-only`; backup `db:backup:supabase`; testes/RLS e smoke com dois usuários em ambiente de teste.
+4. **Corte (nova autorização):** publicar produção com Supabase (`SUPABASE_DB_URL`, `ORVYX_DB=supabase`, sem `ORVYX_DB_READ_ONLY`), confirmar `/api/health` schema 6; manter D1 intacto como rollback.
+5. **Rollback exato:** `sites deploy` com `manifestPath` `backups/rollback-production-20261226/freebuff-sites-build/manifest.json`, depois sobrescrever `ORVYX_DB_READ_ONLY`/`ORVYX_D1_EXPORT_TOKEN` com vazio e redeploy. Redeploy de verificação: `(cd backups/rollback-production-20261226 && sha256sum -c SHA256SUMS.txt)`.
+6. **Limpeza/merge (nova autorização):** remover rota, token, flag e binding D1; só então desativar D1 após confirmação; merge do PR #1 após autorização.
 
 ## Pendências conhecidas
 
-- **BLOQUEADA — exportação do D1 remoto:** credenciais Cloudflare ausentes e rota temporária de exportação ainda não publicada no runtime real (exige autorização). O endpoint e o script estão prontos; a rota foi testada localmente com binding simulado. Nenhum dado foi inventado.
-- **AGUARDANDO AUTORIZAÇÃO:** importação real dos dados no schema público, corte de produção para Supabase, desativação do D1 e merge do PR #1.
-- **AÇÃO MANUAL OPCIONAL:** configurar o segredo `SUPABASE_DB_URL` no GitHub para o teste real condicional da CI; avaliar "Enforce SSL on incoming connections" no dashboard Supabase; configurar backup lógico independente periódico.
-- **Autenticação:** própria mantida; usuários ORVYX não têm identidade automática em `auth.users`; a RLS falha fechada para JWT Supabase comum. Migração para Supabase Auth exige plano aprovado.
+- **AGUARDANDO AUTORIZAÇÃO:** deploy temporário de produção para exportar; importação real; corte para Supabase; desativação do D1; merge do PR #1.
+- **AÇÃO MANUAL OPCIONAL:** configurar `SUPABASE_DB_URL` no GitHub para CI real; avaliar "Enforce SSL" no dashboard Supabase; backup lógico periódico.
+- **Autenticação:** própria mantida; usuários ORVYX não têm identidade em `auth.users`; RLS falha fechada para JWT Supabase comum (ponte exige plano aprovado).
 
 ## Contexto necessário
 
 - Produção (inalterada): https://orvyx-b20gfr.freebuff.site (D1, schema 4). Preview: https://orvyx-b20gfr-preview.freebuff.site (D1, schema 4).
-- Repositório: `Isaacson991-hub/orvyx`; `main` em `b89955c28f2727c2fa087dfb81ccfdfcdfa2e076`; PR #1: https://github.com/Isaacson991-hub/orvyx/pull/1; head final da sessão anterior `0bc05f74b91e743f0b6baa0acd1780c9e38a4725`.
+- Segredo de produção `ORVYX_D1_EXPORT_TOKEN` configurado (2026-12-29) sem efeito no build atual; valor somente em `.secrets/orvyx-d1-export-token` (ignorado). Rollback build de 26/12 em `backups/rollback-production-20261226/`.
+- Repositório: `Isaacson991-hub/orvyx`; `main` em `b89955c28f2727c2fa087dfb81ccfdfcdfa2e076`; PR #1 head `d45728b80d46dbbd5bf99fda3f62b215922b9d30`, aberto, `mergeable_state: clean`. Workspace local contém preparo adicional ainda não sincronizado ao PR.
 - Supabase: `hakdzosootiraspbjlfo`; pooler `aws-1-us-west-2.pooler.supabase.com:5432`; PostgreSQL 17.12; schema 6; RLS ativa; dados públicos vazios.
-- Schema: PostgreSQL/Supabase **6** (migrações 1–6 + RLS + privilégios mínimos); SQLite/D1 **4** (migrações 1–4).
-- Modelos padrão: local `orvyx-local-v1`, Gemini `gemini-3.5-flash-lite`, Groq `openai/gpt-oss-120b`, OpenRouter `openai/gpt-4o-mini`; fallback `MAX_ATTEMPTS = 3`.
-- Segredos: `ORVYX_ENCRYPTION_KEY`, `SUPABASE_DB_URL`, `ORVYX_DB=supabase` somente no servidor. Nenhum valor secreto em arquivo, comando, log ou resposta.
-- Procedimentos: `docs/SUPABASE_SETUP.md` (guia principal), `docs/BACKUP.md`, `docs/ARCHITECTURE.md`, `docs/DEPLOY.md`, `docs/CONTINUITY.md`.
+- Schema: PostgreSQL/Supabase **6**; SQLite/D1 **4**.
+- Segredos: `ORVYX_ENCRYPTION_KEY`, `SUPABASE_DB_URL`, `ORVYX_DB`, `ORVYX_D1_EXPORT_TOKEN` somente no servidor. Nenhum valor em arquivo rastreado, comando, log ou resposta.
+- Documentação: `docs/SUPABASE_SETUP.md` §12 (procedimento/rollback/validação), `docs/BACKUP.md`, `docs/DEPLOY.md`, `docs/ARCHITECTURE.md`, `docs/CONTINUITY.md`.
