@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { createSqliteDb } from "@/database/sqlite";
 import { createPostgresDb, createSupabaseDb, mapPostgresError, translateSqlToPostgres, type PgPoolLike, type PgResult } from "@/database/postgres";
 import { postgresMigrations } from "@/database/postgres-migrations";
-import { runMigrations } from "@/database";
+import { getDatabase, resetDatabaseForTests, runMigrations } from "@/database";
 import {
   DATA_TABLES,
   buildDataExport,
@@ -34,8 +34,11 @@ async function setupPostgres(): Promise<{ pglite: PGlite; pool: PgPoolLike; db: 
     CREATE ROLE anon NOLOGIN;
     CREATE ROLE authenticated NOLOGIN;
     CREATE SCHEMA IF NOT EXISTS auth;
-    CREATE OR REPLACE FUNCTION auth.uid() RETURNS text LANGUAGE sql STABLE AS $$
-      SELECT nullif(current_setting('request.jwt.claim.sub', true), '')
+    CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+      SELECT coalesce(
+        nullif(current_setting('request.jwt.claim.sub', true), ''),
+        (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+      )::uuid
     $$;
     GRANT USAGE ON SCHEMA auth TO authenticated;
     GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
@@ -50,39 +53,39 @@ const NOW = "2026-12-28T00:00:00.000Z";
 function seedRows(): Record<string, Row[]> {
   return {
     users: [
-      { id: "u1", email: "u1@example.com", name: "User 1", password_hash: "pbkdf2-sha256$100000$x$y", role: "user", recovery_code_hash: null, created_at: NOW, updated_at: NOW },
-      { id: "u2", email: "u2@example.com", name: "User 2", password_hash: "pbkdf2-sha256$100000$z$w", role: "user", recovery_code_hash: null, created_at: NOW, updated_at: NOW },
+      { id: "11111111-1111-4111-8111-111111111111", email: "user1@example.com", name: "User 1", password_hash: "pbkdf2-sha256$100000$x$y", role: "user", recovery_code_hash: null, created_at: NOW, updated_at: NOW },
+      { id: "22222222-2222-4222-8222-222222222222", email: "user2@example.com", name: "User 2", password_hash: "pbkdf2-sha256$100000$z$w", role: "user", recovery_code_hash: null, created_at: NOW, updated_at: NOW },
     ],
     user_settings: [
-      { user_id: "u1", theme: "obsidian", accent: "violet", reduced_motion: 0, default_provider: "auto", routing_strategy: "adaptive", memory_enabled: 1, bio: "", updated_at: NOW },
-      { user_id: "u2", theme: "ivory", accent: "ice", reduced_motion: 1, default_provider: "local", routing_strategy: "local_first", memory_enabled: 0, bio: "b", updated_at: NOW },
+      { user_id: "11111111-1111-4111-8111-111111111111", theme: "obsidian", accent: "violet", reduced_motion: 0, default_provider: "auto", routing_strategy: "adaptive", memory_enabled: 1, bio: "", updated_at: NOW },
+      { user_id: "22222222-2222-4222-8222-222222222222", theme: "ivory", accent: "ice", reduced_motion: 1, default_provider: "local", routing_strategy: "local_first", memory_enabled: 0, bio: "b", updated_at: NOW },
     ],
     conversations: [
-      { id: "c1", user_id: "u1", title: "Conversa 1", provider: "auto", created_at: NOW, updated_at: NOW },
-      { id: "c2", user_id: "u2", title: "Conversa 2", provider: "local", created_at: NOW, updated_at: NOW },
+      { id: "c1", user_id: "11111111-1111-4111-8111-111111111111", title: "Conversa 1", provider: "auto", created_at: NOW, updated_at: NOW },
+      { id: "c2", user_id: "22222222-2222-4222-8222-222222222222", title: "Conversa 2", provider: "local", created_at: NOW, updated_at: NOW },
     ],
     messages: [
-      { id: "m1", conversation_id: "c1", user_id: "u1", role: "user", content: "oi", metadata: "{}", created_at: NOW },
-      { id: "m2", conversation_id: "c2", user_id: "u2", role: "assistant", content: "olá", metadata: "{}", created_at: NOW },
+      { id: "m1", conversation_id: "c1", user_id: "11111111-1111-4111-8111-111111111111", role: "user", content: "oi", metadata: "{}", created_at: NOW },
+      { id: "m2", conversation_id: "c2", user_id: "22222222-2222-4222-8222-222222222222", role: "assistant", content: "olá", metadata: "{}", created_at: NOW },
     ],
     memories: [
-      { id: "mem1", user_id: "u1", layer: "long_term", kind: "note", content: "memória 1", source: "manual", importance: 3, access_count: 0, expires_at: null, created_at: NOW, updated_at: NOW },
-      { id: "mem2", user_id: "u2", layer: "short_term", kind: "note", content: "memória 2", source: "manual", importance: 2, access_count: 1, expires_at: null, created_at: NOW, updated_at: NOW },
+      { id: "mem1", user_id: "11111111-1111-4111-8111-111111111111", layer: "long_term", kind: "note", content: "memória 1", source: "manual", importance: 3, access_count: 0, expires_at: null, created_at: NOW, updated_at: NOW },
+      { id: "mem2", user_id: "22222222-2222-4222-8222-222222222222", layer: "short_term", kind: "note", content: "memória 2", source: "manual", importance: 2, access_count: 1, expires_at: null, created_at: NOW, updated_at: NOW },
     ],
     providers: [
-      { id: "p1", user_id: "u1", provider: "gemini", enabled: 1, api_key_encrypted: "v1.a.b", model: "gemini-3.5-flash-lite", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, last_error_kind: null, created_at: NOW, updated_at: NOW },
-      { id: "p2", user_id: "u2", provider: "groq", enabled: 1, api_key_encrypted: "v1.c.d", model: "openai/gpt-oss-120b", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, last_error_kind: null, created_at: NOW, updated_at: NOW },
+      { id: "p1", user_id: "11111111-1111-4111-8111-111111111111", provider: "gemini", enabled: 1, api_key_encrypted: "v1.a.b", model: "gemini-3.5-flash-lite", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, last_error_kind: null, created_at: NOW, updated_at: NOW },
+      { id: "p2", user_id: "22222222-2222-4222-8222-222222222222", provider: "groq", enabled: 1, api_key_encrypted: "v1.c.d", model: "openai/gpt-oss-120b", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, last_error_kind: null, created_at: NOW, updated_at: NOW },
     ],
-    projects: [{ id: "proj1", user_id: "u1", name: "Projeto", description: "", status: "active", created_at: NOW, updated_at: NOW, archived_at: null }],
-    project_files: [{ id: "pf1", project_id: "proj1", user_id: "u1", name: "a.txt", kind: "text", content: "abc", size_bytes: 3, created_at: NOW, updated_at: NOW }],
-    intention_threads: [{ id: "t1", user_id: "u1", conversation_id: "c1", project_id: "proj1", title: "Fio", objective: "obj", description: "", status: "pending", created_at: NOW, updated_at: NOW, completed_at: null }],
-    intention_steps: [{ id: "s1", thread_id: "t1", user_id: "u1", position: 0, title: "Passo", description: "", agent_id: "core", tool_id: null, tool_input: "{}", depends_on: "[]", status: "pending", result: null, error: null, started_at: null, finished_at: null, approved_at: null, created_at: NOW }],
-    agent_executions: [{ id: "ae1", user_id: "u1", agent_id: "core", thread_id: "t1", step_id: "s1", task: "tarefa", status: "completed", input: "{}", output: "{}", error: null, duration_ms: 5, created_at: NOW }],
-    tool_executions: [{ id: "te1", user_id: "u1", thread_id: "t1", step_id: "s1", agent_id: "core", tool_id: "math.evaluate", input: "{}", output: "{}", status: "success", error: null, duration_ms: 2, created_at: NOW }],
-    provider_metrics: [{ id: "pm1", user_id: "u1", provider: "local", category: "*", attempts: 1, successes: 1, failures: 0, quality_sum: 1, latency_sum_ms: 10, tokens_sum: 0, cost_sum_usd: 0, consecutive_failures: 0, last_success_at: NOW, last_failure_at: null, last_error: null, created_at: NOW, updated_at: NOW }],
-    routing_decisions: [{ id: "rd1", user_id: "u1", conversation_id: "c1", message_id: "m1", strategy: "adaptive", category: "math_science", complexity: "low", task_intent: "deterministic_task", requested: "auto", selected_provider: "local", candidates: "[]", attempts: "[]", status: "completed", duration_ms: 5, estimated_cost_usd: 0, evaluation: "{}", created_at: NOW }],
-    audit_logs: [{ id: "a1", user_id: "u1", action: "auth.login", resource: "session", resource_id: null, ip: "127.0.0.1", metadata: "{}", created_at: NOW }],
-    sessions: [{ id: "sess1", user_id: "u1", token_hash: "hash1", expires_at: "2027-01-27T00:00:00.000Z", created_at: NOW, ip: null, user_agent: null }],
+    projects: [{ id: "proj1", user_id: "11111111-1111-4111-8111-111111111111", name: "Projeto", description: "", status: "active", created_at: NOW, updated_at: NOW, archived_at: null }],
+    project_files: [{ id: "pf1", project_id: "proj1", user_id: "11111111-1111-4111-8111-111111111111", name: "a.txt", kind: "text", content: "abc", size_bytes: 3, created_at: NOW, updated_at: NOW }],
+    intention_threads: [{ id: "t1", user_id: "11111111-1111-4111-8111-111111111111", conversation_id: "c1", project_id: "proj1", title: "Fio", objective: "obj", description: "", status: "pending", created_at: NOW, updated_at: NOW, completed_at: null }],
+    intention_steps: [{ id: "s1", thread_id: "t1", user_id: "11111111-1111-4111-8111-111111111111", position: 0, title: "Passo", description: "", agent_id: "core", tool_id: null, tool_input: "{}", depends_on: "[]", status: "pending", result: null, error: null, started_at: null, finished_at: null, approved_at: null, created_at: NOW }],
+    agent_executions: [{ id: "ae1", user_id: "11111111-1111-4111-8111-111111111111", agent_id: "core", thread_id: "t1", step_id: "s1", task: "tarefa", status: "completed", input: "{}", output: "{}", error: null, duration_ms: 5, created_at: NOW }],
+    tool_executions: [{ id: "te1", user_id: "11111111-1111-4111-8111-111111111111", thread_id: "t1", step_id: "s1", agent_id: "core", tool_id: "math.evaluate", input: "{}", output: "{}", status: "success", error: null, duration_ms: 2, created_at: NOW }],
+    provider_metrics: [{ id: "pm1", user_id: "11111111-1111-4111-8111-111111111111", provider: "local", category: "*", attempts: 1, successes: 1, failures: 0, quality_sum: 1, latency_sum_ms: 10, tokens_sum: 0, cost_sum_usd: 0, consecutive_failures: 0, last_success_at: NOW, last_failure_at: null, last_error: null, created_at: NOW, updated_at: NOW }],
+    routing_decisions: [{ id: "rd1", user_id: "11111111-1111-4111-8111-111111111111", conversation_id: "c1", message_id: "m1", strategy: "adaptive", category: "math_science", complexity: "low", task_intent: "deterministic_task", requested: "auto", selected_provider: "local", candidates: "[]", attempts: "[]", status: "completed", duration_ms: 5, estimated_cost_usd: 0, evaluation: "{}", created_at: NOW }],
+    audit_logs: [{ id: "a1", user_id: "11111111-1111-4111-8111-111111111111", action: "auth.login", resource: "session", resource_id: null, ip: "127.0.0.1", metadata: "{}", created_at: NOW }],
+    sessions: [{ id: "sess1", user_id: "11111111-1111-4111-8111-111111111111", token_hash: "hash1", expires_at: "2027-01-27T00:00:00.000Z", created_at: NOW, ip: null, user_agent: null }],
     rate_limits: [{ key: "login:127.0.0.1:a@b.c", count: 2, reset_at: NOW }],
   };
 }
@@ -166,7 +169,7 @@ describe("adaptador PostgreSQL/Supabase", () => {
     }
   });
 
-  it("aplica migrações 1→5 no PostgreSQL preservando dados e ativando RLS", async () => {
+  it("aplica migrações 1→6 no PostgreSQL preservando dados e ativando RLS", async () => {
     const { pglite, db } = await setupPostgres();
     try {
       const v1 = postgresMigrations.find((migration) => migration.version === 1);
@@ -185,9 +188,9 @@ describe("adaptador PostgreSQL/Supabase", () => {
           return copy;
         }),
         providers: [
-          { id: "p-old-gemini", user_id: "u1", provider: "gemini", enabled: 1, api_key_encrypted: "v1.keep.me", model: "gemini-2.5-flash", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, created_at: NOW, updated_at: NOW },
-          { id: "p-old-groq", user_id: "u1", provider: "groq", enabled: 1, api_key_encrypted: "v1.keep.groq", model: "llama-3.3-70b-versatile", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, created_at: NOW, updated_at: NOW },
-          { id: "p-custom", user_id: "u2", provider: "openrouter", enabled: 1, api_key_encrypted: "v1.keep.or", model: "custom/modelo-valido", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, created_at: NOW, updated_at: NOW },
+          { id: "p-old-gemini", user_id: "11111111-1111-4111-8111-111111111111", provider: "gemini", enabled: 1, api_key_encrypted: "v1.keep.me", model: "gemini-2.5-flash", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, created_at: NOW, updated_at: NOW },
+          { id: "p-old-groq", user_id: "11111111-1111-4111-8111-111111111111", provider: "groq", enabled: 1, api_key_encrypted: "v1.keep.groq", model: "llama-3.3-70b-versatile", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, created_at: NOW, updated_at: NOW },
+          { id: "p-custom", user_id: "22222222-2222-4222-8222-222222222222", provider: "openrouter", enabled: 1, api_key_encrypted: "v1.keep.or", model: "custom/modelo-valido", base_url: "https://example.invalid", last_tested_at: null, last_status: null, last_error: null, created_at: NOW, updated_at: NOW },
         ],
         conversations: seedRows().conversations,
         messages: seedRows().messages,
@@ -196,15 +199,15 @@ describe("adaptador PostgreSQL/Supabase", () => {
 
       await runMigrations(db);
       const versions = await db.all<{ version: number }>("SELECT version FROM _migrations ORDER BY version");
-      expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
-      expect(await db.get("SELECT name FROM users WHERE id = 'u1'")).toEqual({ name: "User 1" });
+      expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(await db.get("SELECT name FROM users WHERE id = '11111111-1111-4111-8111-111111111111'")).toEqual({ name: "User 1" });
       expect(await db.get("SELECT title FROM conversations WHERE id = 'c1'")).toEqual({ title: "Conversa 1" });
       expect(await db.get("SELECT content FROM messages WHERE id = 'm1'")).toEqual({ content: "oi" });
       expect(await db.get("SELECT api_key_encrypted FROM providers WHERE id = 'p-old-gemini'")).toEqual({ api_key_encrypted: "v1.keep.me" });
       expect(await db.get("SELECT model FROM providers WHERE id = 'p-old-gemini'")).toEqual({ model: "gemini-3.5-flash-lite" });
       expect(await db.get("SELECT model FROM providers WHERE id = 'p-old-groq'")).toEqual({ model: "openai/gpt-oss-120b" });
       expect(await db.get("SELECT model FROM providers WHERE id = 'p-custom'")).toEqual({ model: "custom/modelo-valido" });
-      expect(await db.get("SELECT routing_strategy FROM user_settings WHERE user_id = 'u1'")).toEqual({ routing_strategy: "adaptive" });
+      expect(await db.get("SELECT routing_strategy FROM user_settings WHERE user_id = '11111111-1111-4111-8111-111111111111'")).toEqual({ routing_strategy: "adaptive" });
       expect(await db.get("SELECT last_error_kind FROM providers WHERE id = 'p-old-groq'")).toEqual({ last_error_kind: null });
 
       const tables = await db.all<{ tablename: string; rowsecurity: boolean }>(
@@ -229,24 +232,24 @@ describe("adaptador PostgreSQL/Supabase", () => {
       await runMigrations(db);
       await insertRows(db, seedRows());
       await pglite.exec("SET ROLE authenticated");
-      await pglite.query("SELECT set_config('request.jwt.claim.sub', $1, false)", ["u1"]);
+      await pglite.query("SELECT set_config('request.jwt.claim.sub', $1, false)", ["11111111-1111-4111-8111-111111111111"]);
 
       const conversations = await pglite.query<{ id: string; user_id: string }>("SELECT id, user_id FROM conversations ORDER BY id");
-      expect(conversations.rows).toEqual([{ id: "c1", user_id: "u1" }]);
+      expect(conversations.rows).toEqual([{ id: "c1", user_id: "11111111-1111-4111-8111-111111111111" }]);
       const memories = await pglite.query<{ id: string }>("SELECT id FROM memories ORDER BY id");
       expect(memories.rows.map((row) => row.id)).toEqual(["mem1"]);
       const providers = await pglite.query<{ id: string; user_id: string }>("SELECT id, user_id FROM providers ORDER BY id");
-      expect(providers.rows).toEqual([{ id: "p1", user_id: "u1" }]);
+      expect(providers.rows).toEqual([{ id: "p1", user_id: "11111111-1111-4111-8111-111111111111" }]);
       const users = await pglite.query<{ id: string }>("SELECT id FROM users ORDER BY id");
-      expect(users.rows).toEqual([{ id: "u1" }]);
+      expect(users.rows).toEqual([{ id: "11111111-1111-4111-8111-111111111111" }]);
 
       // Não consegue ler, alterar nem apagar registro de outro usuário.
       await pglite.query("UPDATE conversations SET title = 'hack' WHERE id = $1", ["c2"]);
       await pglite.query("DELETE FROM memories WHERE id = $1", ["mem2"]);
-      await pglite.query("INSERT INTO conversations (id, user_id, title, provider, created_at, updated_at) VALUES ($1, $2, $3, 'auto', $4, $5)", ["c3", "u1", "Nova", NOW, NOW]);
+      await pglite.query("INSERT INTO conversations (id, user_id, title, provider, created_at, updated_at) VALUES ($1, $2, $3, 'auto', $4, $5)", ["c3", "11111111-1111-4111-8111-111111111111", "Nova", NOW, NOW]);
       let rlsError: unknown = null;
       try {
-        await pglite.query("INSERT INTO conversations (id, user_id, title, provider, created_at, updated_at) VALUES ($1, $2, $3, 'auto', $4, $5)", ["c4", "u2", "Proibida", NOW, NOW]);
+        await pglite.query("INSERT INTO conversations (id, user_id, title, provider, created_at, updated_at) VALUES ($1, $2, $3, 'auto', $4, $5)", ["c4", "22222222-2222-4222-8222-222222222222", "Proibida", NOW, NOW]);
       } catch (error) {
         rlsError = error;
       }
@@ -256,9 +259,9 @@ describe("adaptador PostgreSQL/Supabase", () => {
 
       const all = await pglite.query<{ id: string; title: string; user_id: string }>("SELECT id, title, user_id FROM conversations ORDER BY id");
       expect(all.rows).toEqual([
-        { id: "c1", title: "Conversa 1", user_id: "u1" },
-        { id: "c2", title: "Conversa 2", user_id: "u2" },
-        { id: "c3", title: "Nova", user_id: "u1" },
+        { id: "c1", title: "Conversa 1", user_id: "11111111-1111-4111-8111-111111111111" },
+        { id: "c2", title: "Conversa 2", user_id: "22222222-2222-4222-8222-222222222222" },
+        { id: "c3", title: "Nova", user_id: "11111111-1111-4111-8111-111111111111" },
       ]);
       const mem2 = await pglite.query<{ id: string }>("SELECT id FROM memories WHERE id = 'mem2'");
       expect(mem2.rows).toHaveLength(1);
@@ -308,7 +311,7 @@ describe("adaptador PostgreSQL/Supabase", () => {
 
       // Exportação com chave estrangeira inválida é rejeitada antes de qualquer escrita.
       const brokenTables = structuredClone(exported.tables);
-      brokenTables.messages.push({ id: "m-orphan", conversation_id: "nao-existe", user_id: "u1", role: "user", content: "x", metadata: "{}", created_at: NOW });
+      brokenTables.messages.push({ id: "m-orphan", conversation_id: "nao-existe", user_id: "11111111-1111-4111-8111-111111111111", role: "user", content: "x", metadata: "{}", created_at: NOW });
       const broken = await buildDataExport(brokenTables, "sqlite");
       expect((await validateExport(broken)).ok).toBe(true);
       expect(validateReferentialIntegrity(broken.tables).some((issue) => issue.includes("messages.conversation_id"))).toBe(true);
@@ -319,7 +322,7 @@ describe("adaptador PostgreSQL/Supabase", () => {
       // Violação de integridade entre usuários é rejeitada antes de qualquer escrita.
       const partial = structuredClone(exported);
       partial.tables.messages = partial.tables.messages.map((row) => ({ ...row }));
-      partial.tables.messages[0].user_id = "u2"; // FK válida, porém pertence a outro usuário que a conversa c1
+      partial.tables.messages[0].user_id = "22222222-2222-4222-8222-222222222222"; // FK válida, porém pertence a outro usuário que a conversa c1
       const partialChecksum = await buildDataExport(partial.tables, "sqlite");
       await expect(importData(pool, partialChecksum)).rejects.toThrow(/SOURCE_INTEGRITY_FAILED/);
       const unchanged = await verifyTargetData(pool, exported);
@@ -367,9 +370,38 @@ describe("adaptador PostgreSQL/Supabase", () => {
     }
   });
 
-  it("inclui todas as 17 tabelas de dados e 5 migrações PostgreSQL", () => {
+  it("não cai silenciosamente para SQLite/D1 quando o motor escolhido falha", async () => {
+    const saved = {
+      url: process.env.SUPABASE_DB_URL,
+      dbUrl: process.env.DATABASE_URL,
+      mode: process.env.ORVYX_DB,
+      disableD1: process.env.ORVYX_DISABLE_D1,
+    };
+    delete process.env.SUPABASE_DB_URL;
+    delete process.env.DATABASE_URL;
+    delete process.env.ORVYX_DISABLE_D1;
+    try {
+      process.env.ORVYX_DB = "supabase";
+      await expect(getDatabase()).rejects.toMatchObject({ message: "SUPABASE_DB_URL_MISSING" });
+      await resetDatabaseForTests();
+      process.env.ORVYX_DB = "d1";
+      await expect(getDatabase()).rejects.toMatchObject({ message: "D1_UNAVAILABLE" });
+    } finally {
+      if (saved.url === undefined) delete process.env.SUPABASE_DB_URL;
+      else process.env.SUPABASE_DB_URL = saved.url;
+      if (saved.dbUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = saved.dbUrl;
+      if (saved.mode === undefined) delete process.env.ORVYX_DB;
+      else process.env.ORVYX_DB = saved.mode;
+      if (saved.disableD1 === undefined) delete process.env.ORVYX_DISABLE_D1;
+      else process.env.ORVYX_DISABLE_D1 = saved.disableD1;
+      await resetDatabaseForTests();
+    }
+  });
+
+  it("inclui todas as 17 tabelas de dados e 6 migrações PostgreSQL", () => {
     expect(DATA_TABLES.length).toBe(17);
-    expect(postgresMigrations.map((migration) => migration.version)).toEqual([1, 2, 3, 4, 5]);
+    expect(postgresMigrations.map((migration) => migration.version)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
 

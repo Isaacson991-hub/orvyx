@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
 import { createPostgresDb, runMigrations, latestSchemaVersionFor } from "../database";
-import { supabaseConnectionString } from "../database/postgres";
+import { normalizeSupabaseConnectionString, supabaseConnectionString, supabaseTlsOptions } from "../database/postgres";
 import { ALL_TABLES, importData, validateExport, validateReferentialIntegrity, verifyTargetData, type DataExport } from "../database/transfer";
 
 function argValue(flag: string): string | undefined {
@@ -40,13 +40,14 @@ async function main() {
   const totalRows = Object.values(raw.counts).reduce((sum, count) => sum + count, 0);
   console.log(`Exportação válida: ${path.resolve(input)}; origem=${raw.sourceEngine}; tabelas=${ALL_TABLES.length}; linhas=${totalRows}`);
 
-  const rejectUnauthorized = process.env.SUPABASE_DB_SSL_REJECT_UNAUTHORIZED !== "0";
   const pool = new Pool({
-    connectionString,
-    ssl: { rejectUnauthorized },
+    connectionString: normalizeSupabaseConnectionString(connectionString),
+    ssl: supabaseTlsOptions(),
     max: 2,
+    idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
     application_name: "orvyx-migrate",
+    allowExitOnIdle: true,
   });
   const client = await pool.connect();
   try {

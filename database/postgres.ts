@@ -1,3 +1,4 @@
+import { SUPABASE_ROOT_CA_2021 } from "./supabase-ca";
 import { normalizeParams, type Db, type RunResult } from "./types";
 
 /**
@@ -179,8 +180,8 @@ export function createPostgresDb(pool: PgPoolLike): Db {
         client.release?.();
       }
     },
-    close(): void {
-      if (pool.end) void pool.end().catch(() => undefined);
+    async close(): Promise<void> {
+      if (pool.end) await pool.end().catch(() => undefined);
     },
   };
 }
@@ -194,6 +195,32 @@ export function supabaseConnectionString(): string | null {
 export interface SupabaseDbOptions {
   connectionString?: string;
   max?: number;
+}
+
+/**
+ * TLS options for Supabase PostgreSQL. Verifies the server certificate and
+ * hostname against Supabase Root 2021 CA by default. SUPABASE_CA_CERT can
+ * override the trust anchor (PEM). SUPABASE_DB_SSL_REJECT_UNAUTHORIZED=0 is
+ * only for controlled local tests.
+ */
+export function supabaseTlsOptions(): { rejectUnauthorized: boolean; ca: string } {
+  const rejectUnauthorized = process.env.SUPABASE_DB_SSL_REJECT_UNAUTHORIZED !== "0";
+  const ca = process.env.SUPABASE_CA_CERT?.replace(/\\n/g, "\n").trim() || SUPABASE_ROOT_CA_2021;
+  return { rejectUnauthorized, ca };
+}
+
+/** Removes libpq TLS URL parameters so `pg` keeps the explicit TLS config. */
+export function normalizeSupabaseConnectionString(connectionString: string): string {
+  let url: URL;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    throw new DatabaseError("DATABASE_CONFIG_INVALID");
+  }
+  url.searchParams.delete("sslmode");
+  url.searchParams.delete("sslrootcert");
+  url.searchParams.delete("sslcrl");
+  return url.toString();
 }
 
 /**
@@ -216,11 +243,15 @@ export async function createSupabaseDb(options: SupabaseDbOptions = {}): Promise
   pg.types?.setTypeParser(20, (value) => Number(value));
   pg.types?.setTypeParser(1700, (value) => Number(value));
 
-  const rejectUnauthorized = process.env.SUPABASE_DB_SSL_REJECT_UNAUTHORIZED !== "0";
+  // Supabase's pooled endpoint uses a private root CA (Supabase Root 2021 CA),
+  // not in the public trust store. Trust it explicitly so TLS encryption AND
+  // certificate + hostname verification both stay enabled.
+  const ssl = supabaseTlsOptions();
+  const normalizedUrl = normalizeSupabaseConnectionString(connectionString);
   const max = options.max ?? Math.max(1, Math.min(Number(process.env.SUPABASE_DB_POOL_MAX) || 3, 10));
   const pool = new pg.Pool({
-    connectionString,
-    ssl: { rejectUnauthorized },
+    connectionString: normalizedUrl,
+    ssl,
     max,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,

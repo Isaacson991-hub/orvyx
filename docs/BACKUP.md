@@ -2,7 +2,21 @@
 
 Este documento registra apenas procedimentos efetivamente testados na ORVYX.
 
-## Estado em 2026-12-28
+## Estado em 2026-12-29
+
+| Item | Estado |
+|---|---|
+| Backup de código antes da estabilização | Comprovado: `backups/orvyx-pre-stabilization-1798516499.tgz` (550.665 bytes, `.env.local`, `node_modules`, `backups` e artefatos gerados excluídos; `gzip -t` OK; SHA-256 `20552f521163d05a4f349b93f0f7ab021e5ab7883d7c28da8033d79152562212`). |
+| Conexão Supabase real | **Validada.** Projeto `hakdzosootiraspbjlfo`, pooler `aws-1-us-west-2.pooler.supabase.com:5432`, PostgreSQL 17.12, TLS verificado com Supabase Root 2021 CA, consultas ~7–8 ms. |
+| Migrações PostgreSQL/Supabase | **Aplicadas no projeto real:** 1–6 (`schema 6`), incluindo cast `auth.uid()::text` nas políticas RLS e migração 6 de privilégios mínimos. Idempotência confirmada em segunda execução. |
+| Backups lógicos do Supabase | Pré-importação (schema 5, vazio): `backups/orvyx-supabase-pre-import-20261229-040638.json` (18 tabelas, 5 linhas, SHA-256 `9f2b180b62ee7c5812ece81c1f52ba0508dcc22f924feb8295b448b7eef79197`). Pós-migração (schema 6, sem dados): `backups/orvyx-supabase-post-migration-20261229-042044.json` (18 tabelas, 6 linhas de `_migrations`, SHA-256 `d388b0d0459cb960954e628a44f6a815dcd686ab884f54bbb9a3f607eda05c8b`). |
+| RLS e privilégios mínimos | **Testados no Supabase real** (transação revertida): 18 tabelas com RLS, 16 políticas `orvyx_owner_all` com `auth.uid()::text`, `authenticated` só com DML nas 16 tabelas de usuário, `anon` sem privilégios; leitura autorizada, bloqueio cruzado e `anon` conforme esperado. |
+| Transferência D1 → Supabase | **Parcial:** validada em schemas temporários do Supabase real (migrações 1–6, importação de 9 linhas, checksums/contagens/FKs, rejeição de FK órfã, rollback em duplicidade, schemas removidos) e em PGlite. **Não executada** no schema `public` porque o D1 remoto ainda não foi exportado. |
+| Exportação do D1 remoto | **Bloqueada:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_D1_DATABASE_ID` ausentes no ambiente e sem export pelo painel do Freebuff Sites. Nenhum dado foi inventado. D1 permanece intacto como origem/rollback. |
+| Produção e D1 | **Inalterados.** Produção continua em D1 (schema 4); corte para Supabase e desativação do D1 aguardam importação validada e autorização explícita. |
+| Backups automáticos do Supabase | **Não presumidos.** O plano pode não incluir backup automático/PITR; use backup lógico independente (`npm run db:backup:supabase`) e/ou `pg_dump`. |
+
+## Estado em 2026-12-28 (histórico)
 
 | Item | Estado |
 |---|---|
@@ -113,13 +127,13 @@ Depois de obter um export, verifique tamanho, SHA-256, integridade, contagens po
 1. **Exportar a origem:** `npm run db:export:d1 -- --source d1 --out backups/orvyx-d1-export.json` (API Cloudflare, requer token/account/database ID) ou `--source sqlite --db-path <arquivo>` para uma cópia local. O JSON preserva chaves/IDs, contagens e SHA-256 por tabela.
 2. **Validar a exportação:** o script recusa export inválido, checksum divergente ou FK quebrada; execute `--verify-only` depois da importação.
 3. **Converter tipos:** o adaptador PostgreSQL recebe os mesmos tipos lógicos (TEXT/INTEGER/DOUBLE PRECISION) e normaliza booleanos 0/1, `null` e JSON; timestamps permanecem TEXT ISO para manter o contrato da aplicação.
-4. **Preparar o destino de teste:** projeto Supabase **vazio e saudável**, migrações 1–5 aplicadas (`ORVYX_DB=supabase npm run db:migrate`).
+4. **Preparar o destino de teste:** projeto Supabase **vazio e saudável**, migrações 1–6 aplicadas (`ORVYX_DB=supabase npm run db:migrate`).
 5. **Simular:** `npm run db:migrate:supabase -- --input backups/orvyx-d1-export.json` (não escreve).
 6. **Importar:** `npm run db:migrate:supabase -- --input backups/orvyx-d1-export.json --apply` — uma transação, ordem de FKs, `INSERT` simples que falha em duplicidade, nunca apaga dados existentes (destino precisa estar vazio).
 7. **Comparar contagens e integridade:** o script compara contagens e checksums de todas as 17 tabelas, valida FKs, titularidade entre usuários e faz ROLLBACK total em qualquer erro. Rode `-- --verify-only` para conferir de novo.
 8. **Validar a aplicação:** rode a suíte, smoke HTTP e fluxos reais no ambiente de teste apontando para o Supabase.
 9. **Preparar rollback:** mantenha o D1 e o backup de código; o rollback de emergência é remover `ORVYX_DB=supabase`/`SUPABASE_DB_URL` e voltar ao deploy anterior.
-10. **Transição de produção:** só depois de tudo validado e com autorização explícita, configurar `SUPABASE_DB_URL` em produção, publicar, conferir `/api/health` (`Supabase PostgreSQL`, schema 5) e só então planejar a retirada do D1. **Nesta sessão a transição está bloqueada** pelo projeto Supabase `UNHEALTHY` e pela ausência de credenciais; o D1 não foi alterado nem apagado.
+10. **Transição de produção:** só depois de tudo validado e com autorização explícita, configurar `SUPABASE_DB_URL` em produção, publicar, conferir `/api/health` (`Supabase PostgreSQL`, schema 6) e só então planejar a retirada do D1. **Nesta data a transição estava bloqueada**; ver o estado de 2026-12-29 acima. O D1 não foi alterado nem apagado.
 
 ## Migrações
 

@@ -1,6 +1,6 @@
 import { createD1Db, D1DatabaseLike } from "./d1";
 import { LATEST_SCHEMA_VERSION, migrations } from "./migrations";
-import { createPostgresDb, createSupabaseDb, supabaseConnectionString } from "./postgres";
+import { createPostgresDb, createSupabaseDb, DatabaseError, supabaseConnectionString } from "./postgres";
 import { LATEST_POSTGRES_SCHEMA_VERSION, postgresMigrations, type PostgresMigration } from "./postgres-migrations";
 import { createSqliteDb } from "./sqlite";
 import { Db, nowIso } from "./types";
@@ -66,6 +66,12 @@ async function createAdapter(): Promise<Db> {
   // fails clearly instead of silently falling back to local data.
   if (mode === "supabase" || (mode !== "sqlite" && mode !== "d1" && supabaseConnectionString())) {
     return createSupabaseDb();
+  }
+  if (mode === "d1") {
+    // Explicit D1 mode must not silently write to SQLite or Supabase.
+    const d1 = await resolveD1();
+    if (!d1) throw new DatabaseError("D1_UNAVAILABLE");
+    return createD1Db(d1);
   }
   if (mode !== "sqlite") {
     const d1 = await resolveD1();

@@ -44,7 +44,7 @@ Não comite `.env`. Segredos de produção ficam nas configurações de segredos
 | `npm test` | Vitest, arquivos em `tests/**/*.test.ts`, banco em memória. |
 | `npm run test:watch` | Vitest em modo watch. |
 | `npm run admin:create -- --email ... --name ... --password ...` | Cria ou promove um administrador, com hash PBKDF2 e auditoria. |
-| `npm run db:migrate` | Aplica migrações do motor ativo e lista estado e tabelas (Postgres 1–5 ou SQLite/D1 1–4). |
+| `npm run db:migrate` | Aplica migrações do motor ativo e lista estado e tabelas (Postgres 1–6 ou SQLite/D1 1–4). |
 | `npm run db:backup -- --out backups/arquivo.db` | Backup consistente do SQLite via `VACUUM INTO`. |
 | `npm run db:supabase:sql` | Gera `supabase/migrations/0001..0005*.sql` a partir de `database/postgres-migrations.ts`. |
 | `npm run db:export:d1 -- --source sqlite --db-path ./data/orvyx.db --out backups/export.json` | Exporta todas as tabelas com contagens e SHA-256 por tabela (SQLite local testado; `--source d1` usa a API Cloudflare com `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_D1_DATABASE_ID`). |
@@ -69,7 +69,7 @@ Em ambientes sem `ORVYX_ENCRYPTION_KEY`, as três verificações de chave de pro
 
 ## Banco de dados
 
-- SQLite/D1: migrações em `database/migrations.ts` (versão atual 4; `_migrations`). PostgreSQL/Supabase: migrações em `database/postgres-migrations.ts` e `supabase/migrations/` (versão atual 5; inclui RLS). O Next aplica migrações pendentes na primeira requisição; `npm run db:migrate` mostra o estado.
+- SQLite/D1: migrações em `database/migrations.ts` (versão atual 4; `_migrations`). PostgreSQL/Supabase: migrações em `database/postgres-migrations.ts` e `supabase/migrations/` (versão atual 6; inclui RLS e privilégios mínimos). O Next aplica migrações pendentes na primeira requisição; `npm run db:migrate` mostra o estado.
 - Para adicionar uma migração, acrescente `{ version, name, statements }` à lista correta e, no caso PostgreSQL, rode `npm run db:supabase:sql` para regenerar os arquivos SQL.
 - Backup local: `npm run db:backup` (somente SQLite). Supabase: `npm run db:backup:supabase` ou `pg_dump` com `SUPABASE_DB_URL`; o procedimento de restauração está em [BACKUP.md](BACKUP.md).
 - Em produção o banco legado é D1 gerenciado pelo Freebuff Sites e não há exportação direta pelo workspace; o novo destino é Supabase PostgreSQL. A troca de motor exige `SUPABASE_DB_URL` em segredo do servidor e validação em banco de teste antes de desativar o D1.
@@ -77,7 +77,7 @@ Em ambientes sem `ORVYX_ENCRYPTION_KEY`, as três verificações de chave de pro
 ### Migrar D1 → Supabase (procedimento resumido)
 
 1. Exporte a origem: `npm run db:export:d1 -- --source d1 --out backups/d1-export.json` (ou `--source sqlite` para uma cópia local).
-2. Em um projeto Supabase de **teste** vazio e saudável, exporte `SUPABASE_DB_URL` e rode `npm run db:migrate` para aplicar as migrações 1–5.
+2. Em um projeto Supabase de **teste** vazio e saudável, exporte `SUPABASE_DB_URL` e rode `npm run db:migrate` para aplicar as migrações 1–6.
 3. Simule e importe: `npm run db:migrate:supabase -- --input backups/d1-export.json` e depois `-- --apply`; o script valida contagens, checksums e FKs e faz ROLLBACK em qualquer erro.
 4. Rode `--verify-only` e os testes da aplicação apontando para o banco de teste; só então planeje a transição de produção. Não apague nem desative o D1 antes disso.
 

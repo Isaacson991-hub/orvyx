@@ -26,7 +26,7 @@ Plataforma full-stack de inteligência autônoma, **local-first**, com motor det
 
 Next.js 16.4.6 (App Router) · React 19.3.1 · TypeScript 6.0.3 · Tailwind CSS 4.3.5 · Vitest 5.1.2 · `lucide-react` · fontes self-hosted (Manrope e JetBrains Mono) · `sharp` (ícones) · `tsx` (scripts).
 
-Persistência: Supabase PostgreSQL como infraestrutura principal (adaptador `database/postgres.ts`, migrações PostgreSQL 1–5, `schemaVersion: 5` com RLS), SQLite local via `node:sqlite` para desenvolvimento/testes e Cloudflare D1 como fallback legado durante a transição (`schemaVersion: 4`). Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
+Persistência: Supabase PostgreSQL como infraestrutura principal (adaptador `database/postgres.ts`, migrações PostgreSQL 1–6, `schemaVersion: 6` com RLS), SQLite local via `node:sqlite` para desenvolvimento/testes e Cloudflare D1 como fallback legado durante a transição (`schemaVersion: 4`). Publicação: Freebuff Sites com OpenNext (`@opennextjs/cloudflare` 1.20.12) e Wrangler 4.148.0.
 
 ## Executar localmente
 
@@ -49,18 +49,18 @@ npm run admin:create -- --email admin@exemplo.com --name "Admin" --password "Sen
 
 ## Persistência no Supabase
 
-Produção usa o Supabase PostgreSQL quando `SUPABASE_DB_URL` está definido (ou quando `ORVYX_DB=supabase`). Sem essa variável, o runtime Cloudflare continua no D1 legado e o desenvolvimento local usa SQLite. O schema PostgreSQL tem 17 tabelas de dados + `_migrations`, migrações 1–5 e RLS por `auth.uid()` em todas as tabelas de usuário. A autenticação própria (PBKDF2 + sessões opacas) foi mantida por compatibilidade com os usuários existentes; a `service_role` key e a string de conexão ficam somente no servidor.
+Produção usa o Supabase PostgreSQL quando `SUPABASE_DB_URL` está definido (ou quando `ORVYX_DB=supabase`). Sem essa variável, o runtime Cloudflare continua no D1 legado e o desenvolvimento local usa SQLite. O schema PostgreSQL tem 17 tabelas de dados + `_migrations`, migrações 1–6 e RLS por `auth.uid()` em todas as tabelas de usuário. A autenticação própria (PBKDF2 + sessões opacas) foi mantida por compatibilidade com os usuários existentes; a `service_role` key e a string de conexão ficam somente no servidor.
 
 ```bash
 npm run db:supabase:sql                         # gera supabase/migrations/*.sql
-ORVYX_DB=supabase npm run db:migrate            # aplica migrações 1–5 no Supabase
+ORVYX_DB=supabase npm run db:migrate            # aplica migrações 1–6 no Supabase
 npm run db:export:d1 -- --source sqlite --db-path ./data/orvyx.db --out backups/export.json
 npm run db:migrate:supabase -- --input backups/export.json            # simulação
 npm run db:migrate:supabase -- --input backups/export.json --apply    # importa em banco vazio em transação única
 npm run db:backup:supabase                      # backup lógico JSON independente
 ```
 
-Em 2026-12-28 o projeto Supabase conectado está com banco/serviços `UNHEALTHY` e não há `SUPABASE_DB_URL` configurado; a transição remota, a validação em ambiente de teste e a retirada do D1 permanecem bloqueadas até a conexão saudável e as credenciais de servidor serem fornecidas. Procedimentos em [docs/BACKUP.md](docs/BACKUP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/INSTALL.md](docs/INSTALL.md).
+Em 2026-12-29 a conexão real com o projeto Supabase `hakdzosootiraspbjlfo` foi validada (PostgreSQL 17.12, TLS verificado com a raiz pública Supabase Root 2021 CA, schema **6** com migrações 1–6 e RLS ativa). O schema público está aplicado e sem dados de aplicação; a importação real dos dados do D1 e o corte de produção continuam bloqueados pela ausência de credenciais Cloudflare para exportar o D1 remoto e por autorização explícita. Produção permanece no D1 (schema 4). Guia completo em [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md); procedimentos em [docs/BACKUP.md](docs/BACKUP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Verificação
 

@@ -47,7 +47,7 @@ Não existe dependência de serviços externos para as funções principais. Os 
 | `projects/` | Projetos e arquivos |
 | `providers/` | Metadados, status, teste de conexão e chamadas aos provedores externos |
 | `database/` | Contrato `Db`, adaptadores PostgreSQL/Supabase, SQLite e D1, migrações versionadas e exportação/importação verificável |
-| `supabase/migrations/` | SQL PostgreSQL versionado (1–5), gerado a partir de `database/postgres-migrations.ts` |
+| `supabase/migrations/` | SQL PostgreSQL versionado (1–6), gerado a partir de `database/postgres-migrations.ts` |
 | `lib/` | Sessão, senha, criptografia AES-256-GCM, API, rate limit, auditoria, settings |
 | `public/` | Ícones, manifest e service worker |
 | `scripts/` | Migração, backup, criação de admin, ícones e teste de fumaça HTTP |
@@ -55,7 +55,7 @@ Não existe dependência de serviços externos para as funções principais. Os 
 
 ## Modelo de dados
 
-17 tabelas de dados + `_migrations`. No SQLite/D1 são quatro migrações (`database/migrations.ts`, schema 4); no PostgreSQL/Supabase são cinco migrações (`database/postgres-migrations.ts` e `supabase/migrations/`, schema 5):
+17 tabelas de dados + `_migrations`. No SQLite/D1 são quatro migrações (`database/migrations.ts`, schema 4); no PostgreSQL/Supabase são seis migrações (`database/postgres-migrations.ts` e `supabase/migrations/`, schema 6):
 
 | Grupo | Tabelas |
 |---|---|
@@ -68,7 +68,7 @@ Não existe dependência de serviços externos para as funções principais. Os 
 | Roteamento (migração 2) | `provider_metrics`, `routing_decisions` |
 | Controle | `_migrations` |
 
-Migração 1 (`initial_schema`): 15 tabelas de dados. Migração 2 (`universal_intelligence_routing`): adiciona `user_settings.routing_strategy` e as tabelas `provider_metrics` e `routing_decisions`, sem alterar dados existentes. Migração 3 (`gemini_default_model_update`): troca o modelo salvo `gemini-2.5-flash` pelo padrão atual `gemini-3.5-flash-lite`. Migração 4 (`provider_health_and_groq_model_update`): adiciona `providers.last_error_kind` e troca o modelo aposentado `llama-3.3-70b-versatile` do Groq por `openai/gpt-oss-120b`, limpando o último teste. As migrações 3 e 4 não alteram usuários, conversas, memórias nem chaves. Migração PostgreSQL 5 (`supabase_row_level_security`, somente Supabase): ativa RLS nas 17 tabelas, cria a política `orvyx_owner_all` com `auth.uid()` em 16 tabelas de usuário e deixa `rate_limits` e `_migrations` acessíveis apenas pelo papel de serviço.
+Migração 1 (`initial_schema`): 15 tabelas de dados. Migração 2 (`universal_intelligence_routing`): adiciona `user_settings.routing_strategy` e as tabelas `provider_metrics` e `routing_decisions`, sem alterar dados existentes. Migração 3 (`gemini_default_model_update`): troca o modelo salvo `gemini-2.5-flash` pelo padrão atual `gemini-3.5-flash-lite`. Migração 4 (`provider_health_and_groq_model_update`): adiciona `providers.last_error_kind` e troca o modelo aposentado `llama-3.3-70b-versatile` do Groq por `openai/gpt-oss-120b`, limpando o último teste. As migrações 3 e 4 não alteram usuários, conversas, memórias nem chaves. Migração PostgreSQL 5 (`supabase_row_level_security`, somente Supabase): ativa RLS nas 17 tabelas, cria a política `orvyx_owner_all` com `auth.uid()` em 16 tabelas de usuário e deixa `rate_limits` e `_migrations` acessíveis apenas pelo papel de serviço; a política usa `auth.uid()::text` porque os IDs ORVYX são `TEXT` e o `auth.uid()` real do Supabase retorna `uuid`. Migração PostgreSQL 6 (`supabase_minimal_table_grants`): remove privilégios herdados extras de `authenticated` (mantém apenas `SELECT, INSERT, UPDATE, DELETE`) e zera privilégios de `anon`.
 
 Todas as tabelas de dados têm `user_id` e as consultas filtram por ele. Chaves estrangeiras usam `ON DELETE CASCADE` para que a exclusão da conta remova os dados associados. `providers` tem restrição única `(user_id, provider)`.
 
@@ -78,7 +78,7 @@ As migrações são aplicadas de forma preguiçosa e idempotente por `ensureMigr
 
 - **SQLite (`database/sqlite.ts`):** usa `process.getBuiltinModule("node:sqlite")` (`DatabaseSync`). Ativa `foreign_keys`, WAL e `busy_timeout`; cria o diretório do arquivo. Caminho: `ORVYX_DB_PATH` (padrão `./data/orvyx.db`).
 - **D1 (`database/d1.ts`):** legado; embrulha o binding `DB`; `execStatements` usa `batch` atômico. Detectado por `getCloudflareContext({ async: true })` do `@opennextjs/cloudflare` somente quando Supabase não está configurado. `ORVYX_DB=sqlite` ou `ORVYX_DISABLE_D1=1` forçam o modo local; `ORVYX_DB=supabase` nunca cai para D1/SQLite.
-- **Supabase PostgreSQL (`database/postgres.ts`):** usa `pg` com a connection string do pooler em `SUPABASE_DB_URL` (somente servidor), pool padrão de 3 conexões (1–10), timeout de conexão de 10 s e TLS com verificação de certificado por padrão (`SUPABASE_DB_SSL_REJECT_UNAUTHORIZED=0` só para teste local). Traduz `?` para `$1..$n` e `INSERT OR IGNORE` para `ON CONFLICT DO NOTHING`, normaliza parâmetros como o adaptador SQLite (booleanos → 0/1, `undefined` → `null`, objetos → JSON) e converte bigint/numeric em número. `execStatements` executa em transação única (BEGIN/COMMIT/ROLLBACK). Erros do driver viram códigos estáveis (`DATABASE_UNAVAILABLE`, `DATABASE_CONFLICT`, `DATABASE_FOREIGN_KEY`, `DATABASE_CONSTRAINT`, `DATABASE_PERMISSION`, `DATABASE_ERROR`) sem expor SQL, parâmetros ou credenciais; a API responde 503/409/400 conforme o caso.
+- **Supabase PostgreSQL (`database/postgres.ts`):** usa `pg` com a connection string do pooler em `SUPABASE_DB_URL` (somente servidor), pool padrão de 3 conexões (1–10), timeout de conexão de 10 s, TLS com verificação de certificado e hostname usando a raiz pública Supabase Root 2021 CA embutida em `database/supabase-ca.ts` (parâmetros `sslmode` da URL são removidos; `SUPABASE_CA_CERT` pode sobrescrever a âncora; `SUPABASE_DB_SSL_REJECT_UNAUTHORIZED=0` só para teste local) e `close()` aguarda `pool.end()`. Erros de conexão não causam fallback silencioso; `ORVYX_DB=d1` explícito falha com `D1_UNAVAILABLE` fora do runtime Cloudflare. Traduz `?` para `$1..$n` e `INSERT OR IGNORE` para `ON CONFLICT DO NOTHING`, normaliza parâmetros como o adaptador SQLite (booleanos → 0/1, `undefined` → `null`, objetos → JSON) e converte bigint/numeric em número. `execStatements` executa em transação única (BEGIN/COMMIT/ROLLBACK). Erros do driver viram códigos estáveis (`DATABASE_UNAVAILABLE`, `DATABASE_CONFLICT`, `DATABASE_FOREIGN_KEY`, `DATABASE_CONSTRAINT`, `DATABASE_PERMISSION`, `DATABASE_ERROR`) sem expor SQL, parâmetros ou credenciais; a API responde 503/409/400 conforme o caso.
 
 ## Fluxo do chat
 

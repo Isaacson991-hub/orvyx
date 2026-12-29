@@ -32,8 +32,11 @@ describe("ORVYX sobre PostgreSQL/Supabase (PGlite)", () => {
       CREATE ROLE anon NOLOGIN;
       CREATE ROLE authenticated NOLOGIN;
       CREATE SCHEMA IF NOT EXISTS auth;
-      CREATE OR REPLACE FUNCTION auth.uid() RETURNS text LANGUAGE sql STABLE AS $$
-        SELECT nullif(current_setting('request.jwt.claim.sub', true), '')
+      CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+        SELECT coalesce(
+          nullif(current_setting('request.jwt.claim.sub', true), ''),
+          (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+        )::uuid
       $$;
       GRANT USAGE ON SCHEMA auth TO authenticated;
       GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
@@ -95,7 +98,7 @@ describe("ORVYX sobre PostgreSQL/Supabase (PGlite)", () => {
 
     const dashboard = await getDashboard(user1.id);
     expect(dashboard.engine.database).toBe("Supabase PostgreSQL");
-    expect(dashboard.engine.schemaVersion).toBe(5);
+    expect(dashboard.engine.schemaVersion).toBe(6);
     expect(dashboard.stats.projects.total).toBe(1);
     expect(dashboard.stats.memories.total).toBeGreaterThanOrEqual(1);
     expect(dashboard.conversations.length).toBeGreaterThanOrEqual(1);

@@ -286,12 +286,29 @@ const v5: string[] = [
     `REVOKE ALL ON TABLE ${table} FROM anon`,
     `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${table} TO authenticated`,
     `DROP POLICY IF EXISTS orvyx_owner_all ON ${table}`,
-    `CREATE POLICY orvyx_owner_all ON ${table} FOR ALL TO authenticated USING (${ownerColumn} = auth.uid()) WITH CHECK (${ownerColumn} = auth.uid())`,
+    // ORVYX ids are TEXT; Supabase auth.uid() returns UUID. Cast explicitly so
+    // the policy works against the real Supabase auth schema.
+    `CREATE POLICY orvyx_owner_all ON ${table} FOR ALL TO authenticated USING (${ownerColumn} = auth.uid()::text) WITH CHECK (${ownerColumn} = auth.uid()::text)`,
   ]),
   ...SERVICE_ONLY_TABLES.flatMap((table) => [
     `ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY`,
     `REVOKE ALL ON TABLE ${table} FROM anon, authenticated`,
   ]),
+];
+
+/**
+ * Hardens privileges after the initial RLS migration. Supabase default
+ * privileges can grant ALL (including TRUNCATE/REFERENCES/TRIGGER) to
+ * authenticated; keep only the four DML privileges needed by the owner
+ * policies and remove every direct grant from anon. Idempotent for databases
+ * where migration 5 already ran.
+ */
+const v6: string[] = [
+  ...USER_SCOPED_TABLES.flatMap(({ table }) => [
+    `REVOKE ALL ON TABLE ${table} FROM anon, authenticated`,
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${table} TO authenticated`,
+  ]),
+  ...SERVICE_ONLY_TABLES.flatMap((table) => [`REVOKE ALL ON TABLE ${table} FROM anon, authenticated`]),
 ];
 
 export const postgresMigrations: PostgresMigration[] = [
@@ -300,6 +317,7 @@ export const postgresMigrations: PostgresMigration[] = [
   { version: 3, name: "gemini_default_model_update", statements: v3 },
   { version: 4, name: "provider_health_and_groq_model_update", statements: v4 },
   { version: 5, name: "supabase_row_level_security", statements: v5 },
+  { version: 6, name: "supabase_minimal_table_grants", statements: v6 },
 ];
 
 export const LATEST_POSTGRES_SCHEMA_VERSION = postgresMigrations[postgresMigrations.length - 1].version;

@@ -19,8 +19,8 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 | 13. Deploy da inteligência universal | [x] | Código enviado ao GitHub preservando histórico; preview e produção publicados com `schemaVersion: 2`, smoke 40/40, E2E real em produção e migração 2 validada com dados pré-existentes no preview. |
 | 14. Auditoria final independente | [x] | 6 falhas reais corrigidas; 9 arquivos / 79 testes; testes reais de Gemini, Groq e OpenRouter; migração 4 (`schemaVersion: 4`); preview e produção `audit-*-20261226-1` com smoke 40/40. |
 | 15. Sincronização oficial com GitHub | [~] | Branch `sync/validated-workspace-2026-12-26` atualizada até `2110a03` (34 commits, 56 arquivos, +3431/−288; migração Supabase incluída); PR #1 aberto, `mergeable` e CI `verify` aprovada (execução 52413106536); aguarda autorização humana para merge na `main` (`b89955c`). |
-| 16. Persistência Supabase PostgreSQL | [~] | Adaptador, migrações 1–5, RLS, exportação/importação verificável e testes PGlite concluídos; migração remota bloqueada (projeto Supabase `UNHEALTHY` e sem `SUPABASE_DB_URL`). |
-| 17. Prontidão de produção | [~] | Código/testes/build aprovados; D1 segue como fallback legado intacto. Corte de produção para Supabase e retirada do D1 aguardam ambiente saudável, backup remoto validado e autorização explícita. |
+| 16. Persistência Supabase PostgreSQL | [~] | Conexão real validada; migrações 1–6 aplicadas no Supabase (schema 6, RLS, privilégios mínimos); fluxo de domínio, RLS e transferência testados no PostgreSQL real; schema público sem dados. Importação real bloqueada pela exportação do D1 remoto (sem credenciais Cloudflare). |
+| 17. Prontidão de produção | [~] | Código/testes/build aprovados; D1 segue como fallback legado intacto. Corte de produção para Supabase e retirada do D1 aguardam exportação/importação do D1 e autorização explícita. |
 
 ## Marcos concluídos
 
@@ -36,9 +36,12 @@ Legenda: [x] concluído, [~] em andamento, [ ] pendente, [!] bloqueado.
 - [x] Publicar a versão com Smart Router e migração 2 em preview/produção e enviar ao GitHub (2026-12-24; commits e validações em `docs/CONTINUITY.md`).
 - [x] Auditoria final independente, correção de 6 falhas reais, migração 4, 79 testes e publicação validada em preview/produção (2026-12-26).
 - [x] Adaptador PostgreSQL/Supabase, migrações 1–5 com RLS, transferência verificável e testes com PGlite (2026-12-28; 90 testes, 89 aprovados + 1 ignorado).
+- [x] Conexão real Supabase, TLS com CA pública, migrações 1–6 (cast `auth.uid()::text` e privilégios mínimos), RLS real, fluxo de domínio real, transferência em schemas temporários reais, `close()` com espera e fallback seguro (2026-12-29; 91 testes com live).
+- [ ] Exportar o D1 remoto (credenciais Cloudflare ou suporte Freebuff Sites) e importar no Supabase com verificação de contagens/checksums/FKs/titularidade.
 - [ ] Aprovar Pull Request #1 (`sync/validated-workspace-2026-12-26`) e confirmar CI verde na `main`.
-- [ ] Restaurar saúde do projeto Supabase (ou indicar projeto saudável), configurar `SUPABASE_DB_URL` como segredo de servidor e executar a migração D1 → Supabase em ambiente de teste com verificação de contagens/checksums/FKs.
-- [ ] Após validação em teste e autorização explícita: migrar produção, validar smoke/health (`Supabase PostgreSQL`, schema 5) e só então planejar a retirada do D1.
+- [x] Projeto Supabase saudável e `SUPABASE_DB_URL`/`ORVYX_DB=supabase` configurados como segredos de servidor; schema 6 aplicado e validado.
+- [ ] Executar a migração real dos dados do D1 → Supabase após obter a exportação do D1.
+- [ ] Após importação validada e autorização explícita: migrar produção, validar smoke/health (`Supabase PostgreSQL`, schema 6) e só então planejar a retirada do D1.
 
 ## Próximos passos possíveis (não solicitados nesta entrega)
 
