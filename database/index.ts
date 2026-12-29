@@ -57,14 +57,41 @@ async function resolveD1(): Promise<D1DatabaseLike | null> {
 function adapterKey(): string {
   const mode = process.env.ORVYX_DB || "auto";
   const supabase = supabaseConnectionString() ? "supabase" : "no-supabase";
-  return `${mode}|${supabase}|${defaultDbPath()}`;
+  return `${mode}|${supabase}|${defaultDbPath()}|${isReadOnlyMode() ? "readonly" : "readwrite"}`;
 }
 
 function isProductionRuntime(): boolean {
   return process.env.NODE_ENV === "production" && process.env.ORVYX_TEST_MODE !== "1";
 }
 
-async function createAdapter(): Promise<Db> {
+/** Temporary read-only mode used during the authorized D1 export window. */
+export function isReadOnlyMode(): boolean {
+  return process.env.ORVYX_DB_READ_ONLY === "1";
+}
+
+/** Blocks every write while keeping reads (health, pages, export) working. */
+export function createReadOnlyDb(db: Db): Db {
+  return {
+    kind: db.kind,
+    all<T>(sql: string, params?: unknown[]): Promise<T[]> {
+      return db.all<T>(sql, params);
+    },
+    get<T>(sql: string, params?: unknown[]): Promise<T | undefined> {
+      return db.get<T>(sql, params);
+    },
+    async run(): Promise<never> {
+      throw new DatabaseError("DATABASE_READ_ONLY");
+    },
+    async execStatements(): Promise<never> {
+      throw new DatabaseError("DATABASE_READ_ONLY");
+    },
+    close() {
+      return db.close?.();
+    },
+  };
+}
+
+async function createBaseAdapter(): Promise<Db> {
   const mode = process.env.ORVYX_DB?.trim().toLowerCase();
   // Supabase PostgreSQL is the primary persistence. There is no automatic D1
   // fallback: production without Supabase fails closed instead of writing to
@@ -89,6 +116,11 @@ async function createAdapter(): Promise<Db> {
   return createSqliteDb(defaultDbPath());
 }
 
+async function createAdapter(): Promise<Db> {
+  const db = await createBaseAdapter();
+  return isReadOnlyMode() ? createReadOnlyDb(db) : db;
+}
+
 /** Returns the process-wide adapter, creating it on first use. */
 export async function getDatabase(): Promise<Db> {
   const key = adapterKey();
@@ -110,17 +142,27 @@ export async function getDatabase(): Promise<Db> {
 
 /** Applies pending migrations for the adapter engine (exported for tests/scripts). */
 export async function runMigrations(db: Db): Promise<void> {
-  await db.execStatements([
-    `CREATE TABLE IF NOT EXISTS _migrations (
-      version INTEGER PRIMARY KEY,
-      name TEXT NOT NULL,
-      applied_at TEXT NOT NULL
-    )`,
-  ]);
-  const rows = await db.all<{ version: number }>("SELECT version FROM _migrations ORDER BY version");
+  const readOnly = isReadOnlyMode();
+  if (!readOnly) {
+    await db.execStatements([
+      `CREATE TABLE IF NOT EXISTS _migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      )`,
+    ]);
+  }
+  let rows: { version: number }[];
+  try {
+    rows = await db.all<{ version: number }>("SELECT version FROM _migrations ORDER BY version");
+  } catch (error) {
+    if (readOnly) throw new DatabaseError("DATABASE_READ_ONLY");
+    throw error;
+  }
   const applied = new Set(rows.map((row) => Number(row.version)));
   for (const migration of migrationsFor(db.kind)) {
     if (applied.has(migration.version)) continue;
+    if (readOnly) throw new DatabaseError("DATABASE_READ_ONLY");
     await db.execStatements(migration.statements);
     await db.run("INSERT INTO _migrations (version, name, applied_at) VALUES (?, ?, ?)", [
       migration.version,
