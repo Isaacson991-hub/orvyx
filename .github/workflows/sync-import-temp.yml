@@ -18,7 +18,7 @@ jobs:
           set -euo pipefail
           if [ ! -f .github/sync-ready ]; then echo 'Nada a importar'; exit 0; fi
           ls -1 .github/sync-payload-p* | sort > /tmp/parts.txt
-          cat $(cat /tmp/parts.txt) | tr -d '\n' | sed 's/+83TLOznN4k6XRe1cgKGM/+89TLOznN4k6XRe1cgKGM/' > /tmp/sync3.b64
+          cat $(cat /tmp/parts.txt) | tr -d '\n' | sed 's/+89TLOznN4k6XRe1cgKGM/+83TLOznN4k6XRe1cgKGM/' > /tmp/sync3.b64
           base64 -d /tmp/sync3.b64 > /tmp/sync3.patch.xz
           echo "PACOTE_SHA=$(sha256sum /tmp/sync3.patch.xz | cut -d' ' -f1)"
           [ "$(sha256sum /tmp/sync3.patch.xz | cut -d' ' -f1)" = 'f5f637a94d9eb5702e7046938ef539f8bf4c558be84b82e882ebfd787572a3ab' ]
