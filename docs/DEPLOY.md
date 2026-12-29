@@ -41,7 +41,8 @@ Se o build do Worker morrer com código 137, encerre servidores locais (`wrangle
 | `SUPABASE_DB_URL` | para Supabase | Connection string do pooler PostgreSQL do Supabase. **Somente servidor**; nunca `NEXT_PUBLIC_*` ou frontend. Em produção sem ela a aplicação falha fechado (`SUPABASE_DB_URL_MISSING`), sem fallback para D1/SQLite. TLS é verificado com a raiz pública Supabase Root 2021 CA embutida no código. |
 | `SUPABASE_CA_CERT` | não | Âncora TLS alternativa em PEM (texto). |
 | `ORVYX_DB` | não | `supabase` exige PostgreSQL (falha clara sem `SUPABASE_DB_URL`); vazio/auto usa Supabase quando configurado e falha fechado em produção sem ele; `sqlite` é só local/testes (bloqueado em produção); `d1` é modo explícito temporário de transição/exportação. |
-| `ORVYX_D1_EXPORT_TOKEN` | temporário | Token forte (>= 24 caracteres) para `POST /api/admin/d1-export`; sem ele a rota responde 404. Remover após a exportação. |
+| `ORVYX_D1_EXPORT_TOKEN` | temporário | Token forte (>= 24 caracteres) para `POST /api/admin/d1-export`; sem ele a rota responde 404. Já configurado em produção (2026-12-29), sem deploy publicado. Sobrescrever com vazio + novo deploy para desativar. |
+| `ORVYX_DB_READ_ONLY` | temporário | `1` bloqueia todas as gravações (`DATABASE_READ_ONLY`, HTTP 503) mantendo leituras, `/api/health` e a exportação. Usar com `ORVYX_DB=d1` na janela de exportação; remover antes do corte. |
 | `SUPABASE_DB_POOL_MAX` | não | Pool máximo por instância (padrão 3; 1–10). |
 | `SUPABASE_DB_SSL_REJECT_UNAUTHORIZED` | não | `0` apenas para teste local controlado; o padrão verifica o certificado TLS. |
 
@@ -74,7 +75,7 @@ Cada operação de deploy, segredo e publicação deve usar um `requestId` novo.
 
 - O projeto Supabase `hakdzosootiraspbjlfo` está acessível e a conexão PostgreSQL real foi validada (PostgreSQL 17.12, TLS verificado, schema **6** com migrações 1–6, RLS ativa, 18 tabelas). O schema público está aplicado e sem dados de aplicação; backups lógico pré/pós-migração foram gerados.
 - `SUPABASE_DB_URL` e `ORVYX_DB=supabase` estão configurados nos segredos do servidor; nenhuma configuração de produção foi alterada e produção continua no D1 com schema 4.
-- **Bloqueio:** a exportação do D1 remoto exige credenciais Cloudflare ausentes no ambiente ou export pelo suporte do Freebuff Sites; portanto os dados ainda não foram importados e o corte não foi feito. Ver `docs/SUPABASE_SETUP.md`.
+- **Preparo (2026-12-29):** a exportação segura está pronta no código (snapshot único em batch D1, recusa de tabelas ausentes/desconhecidas, modo somente leitura `ORVYX_DB_READ_ONLY=1`, rota protegida) e o segredo `ORVYX_D1_EXPORT_TOKEN` está definido em produção. O artefato exato de rollback do deploy de 26/12 está em `backups/rollback-production-20261226/freebuff-sites-build/manifest.json`. Procedimento completo, restauração e comandos de validação estão em `docs/SUPABASE_SETUP.md` §12. **Ainda não publicado:** aguarda autorização explícita de deploy temporário. Ver `docs/SUPABASE_SETUP.md`.
 - Para concluir: (1) exportar o D1; (2) rodar `npm run db:migrate:supabase -- --input <export> --apply` em banco vazio de teste e `--verify-only`; (3) validar a aplicação contra o banco; (4) só então publicar com `ORVYX_DB=supabase` e confirmar `/api/health` (`Supabase PostgreSQL`, schema 6); (5) manter o D1 intacto como rollback e só desativá-lo com autorização explícita. Rollback imediato: remover `ORVYX_DB=supabase`/`SUPABASE_DB_URL` e voltar ao deploy que usa D1.
 - Backups: o plano gratuito do Supabase não garante backup automático/PITR; use `npm run db:backup:supabase` e/ou `pg_dump` conforme `docs/BACKUP.md`. Não presuma que backups automáticos estão disponíveis no plano contratado.
 
